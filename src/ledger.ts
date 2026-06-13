@@ -59,6 +59,40 @@ export function truncate(text: string, max: number): string {
     return collapsed.length <= max ? collapsed : `${collapsed.slice(0, max - 1)}…`;
 }
 
+export function cleanBatonTemplate(content: string): string {
+    const trimmed = content.trim();
+    if (!trimmed.includes("You are continuing a task another agent started") && !trimmed.includes("# Baton Handoff")) {
+        return content;
+    }
+
+    // 1. Try "## Objective" markdown header format
+    const objectiveMarkdownMatch = trimmed.match(/##\s+Objective\s*\n+([\s\S]*?)(?:\n##|\n---|$)/i);
+    if (objectiveMarkdownMatch && objectiveMarkdownMatch[1]) {
+        return objectiveMarkdownMatch[1].trim();
+    }
+
+    // 2. Try "Objective:" label format
+    const objectiveLabelMatch = trimmed.match(/Objective:\s*\n+([\s\S]*?)(?:\n\n\w+:|\n\nNext steps:|$)/i);
+    if (objectiveLabelMatch && objectiveLabelMatch[1]) {
+        return objectiveLabelMatch[1].trim();
+    }
+
+    return content;
+}
+
+export function cleanUserMessage(content: string): string {
+    const match = content.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i);
+    let text = match && match[1] ? match[1].trim() : content;
+
+    text = text.replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/gi, "");
+    text = text.replace(/<USER_SETTINGS_CHANGE>[\s\S]*?<\/USER_SETTINGS_CHANGE>/gi, "");
+    text = text.replace(/<EPHEMERAL_MESSAGE>[\s\S]*?<\/EPHEMERAL_MESSAGE>/gi, "");
+    text = text.trim();
+
+    return cleanBatonTemplate(text);
+}
+
+
 /** First user message = the task statement, by convention. */
 export function firstUserMessage(ledger: Ledger): string | undefined {
     return ledger.events.find((event) => event.type === "message.user")?.content;

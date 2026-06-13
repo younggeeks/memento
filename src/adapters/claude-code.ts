@@ -2,7 +2,7 @@ import {readdirSync, readFileSync, statSync} from "node:fs";
 import {homedir} from "node:os";
 import {join, resolve} from "node:path";
 import type {Ledger, LedgerEvent, LedgerToolInfo} from "../ledger.js";
-import {truncate} from "../ledger.js";
+import {truncate, cleanUserMessage} from "../ledger.js";
 
 /**
  * Claude Code adapter: normalizes a transcript JSONL
@@ -113,7 +113,7 @@ type PartialEvent = Omit<LedgerEvent, "seq" | "at">;
 
 function userEvents(content: unknown): PartialEvent[] {
     if (typeof content === "string") {
-        const text = content.trim();
+        const text = cleanUserMessage(content);
         return text ? [{type: "message.user", content: truncate(text, MESSAGE_MAX)}] : [];
     }
 
@@ -135,7 +135,10 @@ function userEvents(content: unknown): PartialEvent[] {
             };
             out.push({type: isError ? "tool.failed" : "tool.completed", tool});
         } else if (block?.type === "text" && typeof block.text === "string" && block.text.trim()) {
-            out.push({type: "message.user", content: truncate(block.text, MESSAGE_MAX)});
+            const cleanedText = cleanUserMessage(block.text);
+            if (cleanedText) {
+                out.push({type: "message.user", content: truncate(cleanedText, MESSAGE_MAX)});
+            }
         }
     }
 

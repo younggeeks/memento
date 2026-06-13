@@ -17,31 +17,33 @@ Usage:
                 [--task <taskId>] [--no-snapshot]
       Compile a Continuation Packet from an agent session and write it to
       <workspace>/.baton/handoff.json + HANDOFF.md.
-      --transcript defaults to the newest session for the workspace
-      (claude-code: ~/.claude/projects; codex: ~/.codex/sessions matched by
-      session_meta.cwd; antigravity: ~/.gemini/antigravity/conversations
-      matched by tool cwd/paths; gemini-cli: newest checkpoint across all
-      projects — prefer --transcript there). --reason: context_exhaustion |
-      operator_switch | session_end | scheduled | team_handoff
-      (default: operator_switch).
+      --reason: context_exhaustion | operator_switch | session_end |
+      scheduled | team_handoff  (default: operator_switch)
+
+  baton inject codex|antigravity|claude-code [--workspace <dir>]
+      Write the compiled packet as a native session in the target agent's
+      sessions directory so it appears in their Recent list — no paste step.
+        codex        → ~/.codex/sessions/<date>/rollout-*.jsonl  + SQLite index
+        antigravity  → brain logs + SQLite
+        claude-code  → ~/.claude/projects/<workspace>/<uuid>.jsonl
 
   baton resume [--workspace <dir>]
-      Print the resume prompt (instructions + packet) for pasting into, or
-      piping to, the next agent:  codex exec "$(baton resume)"
+      Print the resume prompt for pasting into any agent:
+      codex exec "$(baton resume)"
 
   baton verify [--workspace <dir>]
       Compare the live workspace against the packet's recorded git state.
       Exit 0 when clean, 1 on drift.
 
   baton status [--workspace <dir>]
-      Summarize the current packet.
+      One-line packet summary.
 
   baton schema
       Print the Packet v1 JSON Schema.
 
   baton install-hooks claude-code [--workspace <dir>] [--command <cmd>]
       Add PreCompact + SessionEnd hooks to <workspace>/.claude/settings.json
-      so a packet is compiled automatically the moment context pressure hits.
+      so a packet is compiled automatically at context pressure.
       --command defaults to "baton hook" (requires baton on PATH).
 
   baton install-hooks codex
@@ -49,8 +51,8 @@ Usage:
       baton_resume / baton_handoff natively. Idempotent, append-only.
 
   baton hook
-      Hook entrypoint: reads the Claude Code hook payload from stdin and
-      compiles a packet from the session's own transcript. Always exits 0.
+      Hook stdin entrypoint: reads the Claude Code hook payload and compiles
+      a packet from the session's own transcript. Always exits 0.
 
   baton mcp
       Run Baton as an MCP server over stdio, exposing baton_handoff,
@@ -58,15 +60,15 @@ Usage:
       Register: claude mcp add baton -- baton mcp
 
   baton bench [--json <path>]
-      Run the Continuity Bench: fixed scenarios scoring packet fidelity
+      Continuity Bench: fixed scenarios scoring packet fidelity
       (objective survival, failure surfacing, in-flight state, redaction,
       chain integrity). Offline, reproducible. Exit 1 on any failed check.
 
   baton bench-live [--exec "<cmd>"] [--baseline] [--json <path>]
       Live bench: a REAL receiving agent gets the resume prompt on stdin in
       a fixture repo; what it does is scored mechanically (next step done,
-      constraint honored, completed work not redone). --baseline runs the
-      same task without the packet — the delta is what the packet buys.
+      constraint honored, completed work not redone). --baseline adds a
+      cold-start arm — the delta is what the packet buys.
       Default executor: claude -p --permission-mode acceptEdits
 `;
 
@@ -91,7 +93,6 @@ async function main(): Promise<void> {
     const workspace = resolve(flag(args, "--workspace") ?? process.cwd());
 
     if (command === "version" || command === "--version" || command === "-v") {
-        // ../package.json resolves from both src/ (tsx dev) and dist/ (built).
         const pkg = createRequire(import.meta.url)("../package.json") as {version: string};
         console.log(`baton ${pkg.version}`);
         return;
@@ -109,6 +110,7 @@ async function main(): Promise<void> {
             const agent = flag(args, "--agent");
             const transcript = flag(args, "--transcript");
             const taskId = flag(args, "--task");
+
             const result = await performHandoff({
                 workspaceDir: workspace,
                 reason: reasonInput as Packet["packet"]["reason"],
@@ -125,6 +127,60 @@ async function main(): Promise<void> {
             console.log(`  redaction: ${packet.redaction.count} hit(s)`);
             console.log(`  wrote:     ${artifacts.jsonPath}`);
             console.log(`             ${artifacts.markdownPath}`);
+            return;
+        }
+
+        case "inject": {
+            const target = args.find((a) => !a.startsWith("--"));
+
+            if (target !== "codex" && target !== "antigravity" && target !== "claude-code") {
+                console.error(`Usage: baton inject codex|antigravity|claude-code [--workspace <dir>]`);
+                process.exit(1);
+            }
+
+            const packet = readPacket(workspace);
+
+            if (target === "codex") {
+                const {injectCodexSession} = await import("./inject/codex.js");
+
+                try {
+                    const r = injectCodexSession(packet, workspace);
+                    console.log(`Injected Codex session:`);
+                    console.log(`  id:      ${r.sessionId}`);
+                    console.log(`  rollout: ${r.rolloutPath}`);
+                    console.log(`  sqlite:  ${r.sqliteUpdated ? "updated" : "skipped/unavailable"}`);
+                    console.log(`  Open Codex — the session will appear in Recent.`);
+                } catch (err) {
+                    console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
+                    process.exit(1);
+                }
+            } else if (target === "antigravity") {
+                const {injectAntigravitySession} = await import("./inject/antigravity.js");
+
+                try {
+                    const r = injectAntigravitySession(packet, workspace);
+                    console.log(`Injected Antigravity session:`);
+                    console.log(`  id:         ${r.sessionId}`);
+                    console.log(`  transcript: ${r.transcriptPath}`);
+                    console.log(`  sqlite:     ${r.sqliteUpdated ? "updated" : "skipped/unavailable"}`);
+                    console.log(`  Open Antigravity — the session will appear in the sidebar.`);
+                } catch (err) {
+                    console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
+                    process.exit(1);
+                }
+            } else {
+                const {injectClaudeCode} = await import("./inject/claude-code.js");
+
+                try {
+                    const r = injectClaudeCode(packet, workspace);
+                    console.log(`Injected Claude Code session:`);
+                    console.log(`  file: ${r.sessionFile}`);
+                    console.log(`  Open Claude Code in this workspace — the continuation will appear in Recent.`);
+                } catch (err) {
+                    console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
+                    process.exit(1);
+                }
+            }
             return;
         }
 

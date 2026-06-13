@@ -2,7 +2,7 @@ import {readdirSync, readFileSync, statSync} from "node:fs";
 import {homedir} from "node:os";
 import {join, resolve} from "node:path";
 import type {Ledger, LedgerEvent, LedgerToolInfo} from "../ledger.js";
-import {truncate} from "../ledger.js";
+import {truncate, cleanUserMessage} from "../ledger.js";
 import {extractTarget} from "./claude-code.js";
 
 /**
@@ -96,12 +96,15 @@ export function parseCodexRollout(jsonl: string, sourcePath?: string): Ledger {
             const message = typeof payload.message === "string" ? payload.message : undefined;
 
             if (kind === "user_message" && message) {
-                if (!sawUserMessage) {
-                    sawUserMessage = true;
-                    push({type: "task.started", content: truncate(message, MESSAGE_MAX), ...(at ? {at} : {})});
-                }
+                const cleanedText = cleanUserMessage(message);
+                if (cleanedText) {
+                    if (!sawUserMessage) {
+                        sawUserMessage = true;
+                        push({type: "task.started", content: truncate(cleanedText, MESSAGE_MAX), ...(at ? {at} : {})});
+                    }
 
-                push({type: "message.user", content: truncate(message, MESSAGE_MAX), ...(at ? {at} : {})});
+                    push({type: "message.user", content: truncate(cleanedText, MESSAGE_MAX), ...(at ? {at} : {})});
+                }
             } else if (kind === "agent_message" && message) {
                 push({type: "message.assistant", content: truncate(message, MESSAGE_MAX), ...(at ? {at} : {})});
             }

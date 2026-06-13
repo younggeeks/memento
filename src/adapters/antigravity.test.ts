@@ -1,6 +1,8 @@
 import {describe, it} from "node:test";
 import assert from "node:assert/strict";
-import {extractProtoStrings, parseAntigravitySteps} from "./antigravity.js";
+import {extractProtoStrings, parseAntigravitySteps, loadAntigravityJsonlLedger, cleanAntigravityContent} from "./antigravity.js";
+import {writeFileSync, mkdirSync, rmSync} from "node:fs";
+import {join} from "node:path";
 
 /** Hand-encode a tiny protobuf: field 1 = string, field 2 = submessage(field 1 = string). */
 function protoFixture(): Buffer {
@@ -78,3 +80,125 @@ describe("antigravity step mapping", () => {
         );
     });
 });
+
+describe("antigravity JSONL parsing", () => {
+    it("parses JSONL lines into a ledger structure correctly", () => {
+
+        const tempDir = join(process.cwd(), "temp_brain", "test-uuid-1234", ".system_generated", "logs");
+        mkdirSync(tempDir, {recursive: true});
+
+        const filePath = join(tempDir, "transcript.jsonl");
+        const lines = [
+            JSON.stringify({
+                step_index: 0,
+                source: "USER_EXPLICIT",
+                type: "USER_INPUT",
+                status: "DONE",
+                created_at: "2026-06-12T18:39:46Z",
+                content: "Implement subtraction function"
+            }),
+            JSON.stringify({
+                step_index: 1,
+                source: "MODEL",
+                type: "PLANNER_RESPONSE",
+                status: "DONE",
+                created_at: "2026-06-12T18:39:47Z",
+                content: "I will call run_command",
+                tool_calls: [{
+                    name: "run_command",
+                    args: {CommandLine: "\"pnpm test\"", Cwd: "\"/Users/dev/proj\""},
+                    toolAction: "Running tests"
+                }]
+            }),
+            JSON.stringify({
+                step_index: 2,
+                source: "MODEL",
+                type: "RUN_COMMAND",
+                status: "DONE",
+                created_at: "2026-06-12T18:39:48Z",
+                content: "1 passing"
+            }),
+            JSON.stringify({
+                step_index: 3,
+                source: "MODEL",
+                type: "PLANNER_RESPONSE",
+                status: "DONE",
+                created_at: "2026-06-12T18:39:49Z",
+                content: "Complete!"
+            })
+        ];
+
+        writeFileSync(filePath, lines.join("\n") + "\n");
+
+        try {
+            const ledger = loadAntigravityJsonlLedger(filePath);
+            assert.equal(ledger.agent, "antigravity");
+            assert.equal(ledger.sessionId, "test-uuid-1234");
+            assert.equal(ledger.cwd, "/Users/dev/proj");
+            assert.equal(ledger.events.length, 6);
+
+            assert.equal(ledger.events[0].type, "task.started");
+            assert.equal(ledger.events[1].type, "message.user");
+            
+            assert.equal(ledger.events[2].type, "message.assistant");
+            assert.equal(ledger.events[2].content, "I will call run_command");
+
+            assert.equal(ledger.events[3].type, "tool.called");
+            assert.equal(ledger.events[3].tool?.name, "run_command");
+            assert.equal(ledger.events[3].tool?.input?.CommandLine, "pnpm test");
+
+            assert.equal(ledger.events[4].type, "tool.completed");
+            assert.equal(ledger.events[4].tool?.name, "run_command");
+            assert.equal(ledger.events[4].tool?.outcome, "1 passing");
+
+            assert.equal(ledger.events[5].type, "message.assistant");
+            assert.equal(ledger.events[5].content, "Complete!");
+        } finally {
+            try {
+                rmSync(join(process.cwd(), "temp_brain"), {recursive: true, force: true});
+            } catch {}
+        }
+    });
+});
+
+describe("antigravity content cleaning", () => {
+    it("extracts content inside <USER_REQUEST> tags", () => {
+        const raw = `<USER_REQUEST>\nHello World!\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nInfo\n</ADDITIONAL_METADATA>`;
+        assert.equal(cleanAntigravityContent(raw), "Hello World!");
+    });
+
+    it("strips system tags when no <USER_REQUEST> is present", () => {
+        const raw = `Raw message text\n<ADDITIONAL_METADATA>some data</ADDITIONAL_METADATA>`;
+        assert.equal(cleanAntigravityContent(raw), "Raw message text");
+    });
+
+    it("cleans Baton markdown resume prompt template", () => {
+        const raw = `You are continuing a task another agent started. The handoff packet
+below is the authoritative state. Before doing anything else:
+
+1. Verify the workspace: run git status and git diff --stat
+...
+
+## Objective
+
+Migrate auth module from callbacks to async/await
+
+## Constraints
+- Constraint 1
+`;
+        assert.equal(cleanAntigravityContent(raw), "Migrate auth module from callbacks to async/await");
+    });
+
+    it("cleans Baton prose label continuation prompt template", () => {
+        const raw = `You are continuing a task another agent started. Here is the objective and immediate next steps:
+
+Objective:
+Implement subtract function
+
+Next steps:
+1. Step one
+`;
+        assert.equal(cleanAntigravityContent(raw), "Implement subtract function");
+    });
+});
+

@@ -136,6 +136,11 @@ performHandoff().
   honored / completed work not redone), with a `--baseline` cold-start arm.
   Harness PROVEN offline with scripted good/reckless agents (faithful → 4/4,
   reckless → constraint+redo+unfinished all caught).
+- [x] **Approvals in packets** — implemented `extractApprovals` in `compile.ts` to parse granted session, pending, and denied approvals from the ledger.
+- [x] **LLM summarizer** — model-backed `LlmSummarizer` in `summarize.ts` calling OpenAI/Anthropic APIs, with heuristic fallback.
+- [x] **Codex Session Injection** — implemented `injectCodexSession` in `src/inject/codex.ts` to write rollout JSONL files and update SQLite database/index so session shows up in Codex recent list.
+- [x] **Active Antigravity JSONL Support** — implemented `loadAntigravityJsonlLedger` to parse active JSONL transcripts and updated discovery to scan brain directories for active session logs.
+- [x] **Antigravity Session Injection** — implemented `injectAntigravitySession` in `src/inject/antigravity.ts` to write brain logs, dummy `.pb` files, and update Antigravity IDE/hub global SQLite `state.vscdb` stores using a custom protobuf encoder so injected sessions show up in the Antigravity sidebar list.
 - [ ] **Real-model live run — BLOCKED by environment, not by Baton:**
   1. The installed Claude Code build has a `-p`-mode bug: any multi-turn
      tool flow dies with API 400 "tool_use ids must be unique".
@@ -150,21 +155,29 @@ performHandoff().
      — this is also the perfect demo: a CODEX agent resuming a task via a
      Baton packet.
 
-## Next steps (remaining Phase 2)
+- [x] **Claude Code session injection** — `baton inject claude-code` writes a
+  synthetic session JSONL to `~/.claude/projects/<workspace>/` so the
+  continuation appears in Claude Code's Recent sessions list.
+  Implemented in `src/inject/claude-code.ts`. All three targets now unified
+  under `baton inject codex|antigravity|claude-code`.
+- [x] **npm publish ready** — `publishConfig: {access: "public"}`,
+  `keywords`, `repository` field added. `npm publish` will push to the
+  public registry.
+- [x] **54 tests, 0 fail** — 54 passing after consolidation.
 
-1. Run the live bench for real once an executor unblocks (see above);
-   publish the packet-vs-baseline delta in README.
-2. **Approvals in packets** — adapters don't yet extract operator
-   denials/grants; packet schema already has the field (bench-live plants
-   them manually today).
-3. **LLM summarizer** — model-backed `Summarizer` for better plan/decision
-   extraction; heuristic stays as the offline fallback.
-4. **Validate the Gemini adapter** against a real checkpoint (item 15).
-5. Dogfood: `baton install-hooks claude-code` + `claude mcp add baton` in
-   active workspaces. NOTE: Antigravity's terminal doesn't load nvm — its
-   shell shows `command not found: baton` (seen in a real conversation);
-   document PATH setup for Antigravity users.
-6. Keep this file updated at every commit. Run `pnpm typecheck && pnpm test`
+## Next steps (remaining)
+
+1. Run the live bench for real once an executor unblocks (see Phase 2
+   progress above — Claude -p bug + Codex usage limit); publish the
+   packet-vs-baseline delta in README.
+2. **npm publish** — `npm publish` from the repo root once the GitHub repo
+   is public. Users can then `npm install -g baton`.
+3. **Validate the Gemini adapter** against a real `~/.gemini` checkpoint
+   (none on this machine — diff against the fixture in gemini.test.ts).
+4. Dogfood: `baton install-hooks claude-code` in active workspaces. NOTE:
+   Antigravity's terminal doesn't load nvm — `command not found: baton`;
+   add PATH setup instructions for Antigravity users.
+5. Keep this file updated at every commit. Run `pnpm typecheck && pnpm test`
    before committing. Commits: author Samwel Charles only, no AI trailers.
 
 ## Warnings

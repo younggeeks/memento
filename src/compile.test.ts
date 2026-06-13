@@ -141,4 +141,61 @@ describe("compilePacket end to end", () => {
         assert.equal(packet.packet.seq, 3);
         assert.equal(packet.workspace.git?.snapshotRef, null);
     });
+
+    it("extracts approvals from the ledger: granted_session, pending, and denied", async () => {
+        let seq = 0;
+        const event = (type: any, rest: any = {}): any => ({
+            seq: seq++,
+            type,
+            ...rest
+        });
+        const ledger = {
+            sessionId: "test-approvals",
+            agent: "test-agent",
+            events: [
+                event("task.started", {content: "Do some task"}),
+                // Pending approval
+                event("approval.requested", {
+                    meta: {approvalId: "app-pending"},
+                    tool: {name: "write_file", target: "pending.txt"},
+                    content: "Writing pending file"
+                }),
+                // Granted session approval
+                event("approval.requested", {
+                    meta: {approvalId: "app-granted"},
+                    tool: {name: "run_command", target: "rm -rf /"},
+                    content: "Clean target"
+                }),
+                event("approval.resolved", {
+                    meta: {approvalId: "app-granted", status: "approved", scope: "session"},
+                    tool: {name: "run_command", target: "rm -rf /"}
+                }),
+                // Denied approval
+                event("approval.requested", {
+                    meta: {approvalId: "app-denied"},
+                    tool: {name: "search_web", target: "http://example.com"},
+                    content: "Access external web"
+                }),
+                event("approval.resolved", {
+                    meta: {approvalId: "app-denied", status: "denied"},
+                    tool: {name: "search_web", target: "http://example.com"},
+                    content: "forbidden domain"
+                })
+            ]
+        };
+
+        const packet = await compilePacket({
+            ledger,
+            workspaceDir: repo,
+            reason: "operator_switch",
+            noSnapshot: true
+        });
+
+        assert.deepEqual(packet.toolState.approvals.granted_session, ["run_command:rm -rf /"]);
+        assert.deepEqual(packet.toolState.approvals.pending, ["write_file:pending.txt"]);
+        assert.equal(packet.toolState.approvals.denied.length, 1);
+        assert.equal(packet.toolState.approvals.denied[0].tool, "search_web");
+        assert.equal(packet.toolState.approvals.denied[0].target, "http://example.com");
+        assert.equal(packet.toolState.approvals.denied[0].note, "forbidden domain");
+    });
 });

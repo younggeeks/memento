@@ -1,9 +1,9 @@
-import {readdirSync, statSync} from "node:fs";
+import {readdirSync, statSync, readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {homedir} from "node:os";
 import {join, resolve} from "node:path";
 import type {Ledger, LedgerEvent, LedgerToolInfo} from "../ledger.js";
-import {truncate} from "../ledger.js";
+import {truncate, cleanUserMessage} from "../ledger.js";
 import {extractTarget} from "./claude-code.js";
 
 /**
@@ -256,12 +256,13 @@ export function parseAntigravitySteps(
             }
 
             if (step.stepType === 14) {
+                const cleanedText = cleanAntigravityContent(text);
                 if (!sawUserMessage) {
                     sawUserMessage = true;
-                    push({type: "task.started", content: truncate(text, MESSAGE_MAX)});
+                    push({type: "task.started", content: truncate(cleanedText, MESSAGE_MAX)});
                 }
 
-                push({type: "message.user", content: truncate(text, MESSAGE_MAX)});
+                push({type: "message.user", content: truncate(cleanedText, MESSAGE_MAX)});
             } else if (step.stepType === 15) {
                 push({type: "message.assistant", content: truncate(text, MESSAGE_MAX)});
             } else {
@@ -309,6 +310,9 @@ function safeJson(text: string): unknown | undefined {
 }
 
 export function loadAntigravityLedger(dbPath: string): Ledger {
+    if (dbPath.endsWith(".jsonl")) {
+        return loadAntigravityJsonlLedger(dbPath);
+    }
     const rows = readSteps(dbPath);
 
     return parseAntigravitySteps(
@@ -323,12 +327,156 @@ export function loadAntigravityLedger(dbPath: string): Ledger {
     );
 }
 
+function cleanValue(val: unknown): unknown {
+    if (typeof val === "string") {
+        const s = val.trim();
+        if (s.startsWith('"') && s.endsWith('"')) {
+            try {
+                return JSON.parse(s);
+            } catch {
+                return s.slice(1, -1);
+            }
+        }
+        return s;
+    }
+    return val;
+}
+
+function mapJsonlTypeToToolName(type: string): string {
+    switch (type) {
+        case "RUN_COMMAND": return "run_command";
+        case "LIST_DIRECTORY": return "list_dir";
+        case "VIEW_FILE": return "view_file";
+        case "GREP_SEARCH": return "grep_search";
+        case "CODE_ACTION": return "write_file";
+        case "ASK_QUESTION": return "ask_question";
+        default: return "unknown";
+    }
+}
+
+export function cleanAntigravityContent(content: string): string {
+    return cleanUserMessage(content);
+}
+
+export function loadAntigravityJsonlLedger(filePath: string): Ledger {
+    const content = readFileSync(filePath, "utf8");
+    const lines = content.split("\n").filter((line) => line.trim().length > 0);
+    const events: LedgerEvent[] = [];
+    let seq = 0;
+    let sawUserMessage = false;
+    let callCounter = 0;
+    let cwd: string | undefined;
+
+    const push = (event: Omit<LedgerEvent, "seq">): void => {
+        events.push({...event, seq: seq++});
+    };
+
+    interface ToolCall {
+        name: string;
+        args?: Record<string, unknown>;
+        callId: string;
+    }
+
+    const pendingToolCalls: ToolCall[] = [];
+
+    for (const line of lines) {
+        let step: any;
+        try {
+            step = JSON.parse(line);
+        } catch {
+            continue;
+        }
+
+        const type = step.type;
+        const status = step.status;
+
+        if (type === "CONVERSATION_HISTORY" || type === "KNOWLEDGE_ARTIFACTS" || type === "SYSTEM_MESSAGE") {
+            continue;
+        }
+
+        if (type === "USER_INPUT") {
+            const text = step.content || "";
+            if (text) {
+                const cleanedText = cleanAntigravityContent(text);
+                if (!sawUserMessage) {
+                    sawUserMessage = true;
+                    push({type: "task.started", content: truncate(cleanedText, MESSAGE_MAX)});
+                }
+                push({type: "message.user", content: truncate(cleanedText, MESSAGE_MAX)});
+            }
+        } else if (type === "PLANNER_RESPONSE") {
+            const text = step.content || "";
+            if (text) {
+                push({type: "message.assistant", content: truncate(text, MESSAGE_MAX)});
+            }
+
+            if (Array.isArray(step.tool_calls)) {
+                for (const tc of step.tool_calls) {
+                    const toolName = tc.name;
+                    const rawArgs = tc.args;
+                    const cleanArgs: Record<string, unknown> = {};
+                    if (rawArgs && typeof rawArgs === "object") {
+                        for (const [k, v] of Object.entries(rawArgs)) {
+                            cleanArgs[k] = cleanValue(v) as any;
+                        }
+                    }
+
+                    if (typeof cleanArgs.Cwd === "string") {
+                        cwd = cwd ?? cleanArgs.Cwd;
+                    }
+
+                    const callId = `agy_${callCounter++}`;
+                    const tool: LedgerToolInfo = {
+                        name: toolName,
+                        callId,
+                        ...(rawArgs ? {input: cleanArgs} : {}),
+                        ...(antigravityTarget(cleanArgs) ? {target: antigravityTarget(cleanArgs)} : {}),
+                    };
+
+                    push({type: "tool.called", tool});
+                    pendingToolCalls.push({name: toolName, args: cleanArgs, callId});
+                }
+            }
+        } else if (["RUN_COMMAND", "LIST_DIRECTORY", "VIEW_FILE", "GREP_SEARCH", "CODE_ACTION", "ASK_QUESTION", "ERROR_MESSAGE", "GENERIC"].includes(type)) {
+            const pending = pendingToolCalls.shift();
+            const toolName = pending?.name ?? mapJsonlTypeToToolName(type);
+            const callId = pending?.callId ?? `agy_${callCounter++}`;
+            const target = pending ? antigravityTarget(pending.args) : undefined;
+            const outcome = step.content || "";
+            const isError = status === "ERROR" || type === "ERROR_MESSAGE";
+
+            push({
+                type: isError ? "tool.failed" : "tool.completed",
+                tool: {
+                    name: toolName,
+                    callId,
+                    outcome: truncate(outcome ?? "(no output captured)", OUTCOME_MAX),
+                    isError,
+                    ...(target ? {target} : {}),
+                },
+            });
+        }
+    }
+
+    const parts = filePath.split("/").filter(Boolean);
+    const sessionId = parts[parts.length - 4] ?? "unknown";
+
+    return {
+        sessionId,
+        agent: "antigravity",
+        sourcePath: filePath,
+        ...(cwd ? {cwd} : {}),
+        events,
+    };
+}
+
 const DISCOVERY_SCAN_LIMIT = 25;
 
 /**
  * Newest Antigravity conversation whose tool steps reference the workspace
  * (via run_command Cwd or file-path args). Checks both the main install and
- * the IDE-profile location. Legacy .pb conversations are skipped.
+ * the IDE-profile location. Legacy .pb conversations are skipped, but
+ * active .jsonl transcripts are supported.
  */
 export function latestAntigravityConversation(
     workspaceDir: string,
@@ -337,6 +485,7 @@ export function latestAntigravityConversation(
     const target = resolve(workspaceDir);
     const candidates: Array<{path: string; mtime: number}> = [];
 
+    // 1. Scan SQLite DB files
     for (const root of [
         join(home, ".gemini", "antigravity", "conversations"),
         join(home, ".gemini", "antigravity-ide", "conversations"),
@@ -358,6 +507,29 @@ export function latestAntigravityConversation(
 
             try {
                 candidates.push({path: full, mtime: statSync(full).mtimeMs});
+            } catch {
+                continue;
+            }
+        }
+    }
+
+    // 2. Scan active JSONL brain logs
+    for (const root of [
+        join(home, ".gemini", "antigravity", "brain"),
+        join(home, ".gemini", "antigravity-ide", "brain"),
+    ]) {
+        let entries: string[];
+
+        try {
+            entries = readdirSync(root);
+        } catch {
+            continue;
+        }
+
+        for (const name of entries) {
+            const transcriptPath = join(root, name, ".system_generated", "logs", "transcript.jsonl");
+            try {
+                candidates.push({path: transcriptPath, mtime: statSync(transcriptPath).mtimeMs});
             } catch {
                 continue;
             }

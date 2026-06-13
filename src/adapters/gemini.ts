@@ -2,7 +2,7 @@ import {readdirSync, readFileSync, statSync} from "node:fs";
 import {homedir} from "node:os";
 import {join} from "node:path";
 import type {Ledger, LedgerEvent, LedgerToolInfo} from "../ledger.js";
-import {truncate} from "../ledger.js";
+import {truncate, cleanUserMessage} from "../ledger.js";
 import {extractTarget} from "./claude-code.js";
 
 /**
@@ -72,12 +72,15 @@ export function parseGeminiCheckpoint(json: string, sourcePath?: string): Ledger
         for (const part of content.parts) {
             if (typeof part?.text === "string" && part.text.trim()) {
                 if (role === "user") {
-                    if (!sawUserMessage) {
-                        sawUserMessage = true;
-                        push({type: "task.started", content: truncate(part.text, MESSAGE_MAX)});
-                    }
+                    const cleanedText = cleanUserMessage(part.text);
+                    if (cleanedText) {
+                        if (!sawUserMessage) {
+                            sawUserMessage = true;
+                            push({type: "task.started", content: truncate(cleanedText, MESSAGE_MAX)});
+                        }
 
-                    push({type: "message.user", content: truncate(part.text, MESSAGE_MAX)});
+                        push({type: "message.user", content: truncate(cleanedText, MESSAGE_MAX)});
+                    }
                 } else {
                     push({type: "message.assistant", content: truncate(part.text, MESSAGE_MAX)});
                 }

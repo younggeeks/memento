@@ -1,12 +1,12 @@
 {
-  "name": "baton",
+  "name": "@samjunior/baton",
   "version": "0.1.0",
   "description": "Cross-agent session continuity: hand off in-progress coding tasks between Claude Code, Codex, Gemini CLI, Pi and others.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "Samwel Charles <hi@samjunior.dev>",
   "bin": {
-    "baton": "./dist/cli.js"
+    "baton": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -15,15 +15,18 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5.0"
   },
   "scripts": {
     "dev": "tsx src/cli.ts",
     "build": "tsc",
-    "prepare": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
-    "schema": "tsx src/cli.ts schema > schemas/packet.v1.schema.json"
+    "schema": "tsx src/cli.ts schema > schemas/packet.v1.schema.json",
+    "pack:dry": "npm pack --dry-run",
+    "smoke:pack": "mkdir -p /tmp/baton-pack-smoke && pnpm pack --pack-destination /tmp/baton-pack-smoke && npm exec --yes --package /tmp/baton-pack-smoke/samjunior-baton-$(node -p \"require('./package.json').version\").tgz -- baton version",
+    "prepack": "pnpm build && pnpm schema",
+    "prepublishOnly": "pnpm typecheck && pnpm test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
@@ -33,5 +36,26 @@
     "@types/node": "^22.13.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
-  }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/younggeeks/baton.git"
+  },
+  "homepage": "https://github.com/younggeeks/baton#readme",
+  "bugs": {
+    "url": "https://github.com/younggeeks/baton/issues"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "claude",
+    "codex",
+    "gemini",
+    "session-continuity",
+    "handoff",
+    "mcp"
+  ]
 }

@@ -4,3 +4,4 @@ dist/
 .DS_Store
 .baton/
 live-bench-report.json
+.claude/
