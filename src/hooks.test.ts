@@ -4,7 +4,33 @@ import {execFileSync} from "node:child_process";
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {handleHookPayload, installClaudeHooks} from "./hooks.js";
+import {handleHookPayload, installClaudeHooks, installCodexMcp} from "./hooks.js";
+
+describe("installCodexMcp", () => {
+    it("appends [mcp_servers.baton] once, preserving existing config", () => {
+        const home = mkdtempSync(join(tmpdir(), "baton-codexhome-"));
+        mkdirSync(join(home, ".codex"), {recursive: true});
+        writeFileSync(join(home, ".codex", "config.toml"),
+            "model = \"gpt-5.5\"\n\n[mcp_servers.shadcn]\ncommand = \"npx\"\n");
+
+        const first = installCodexMcp(home);
+        assert.equal(first.installed, true);
+
+        const config = readFileSync(join(home, ".codex", "config.toml"), "utf8");
+        assert.match(config, /model = "gpt-5\.5"/);
+        assert.match(config, /\[mcp_servers\.shadcn\]/);
+        assert.match(config, /\[mcp_servers\.baton\]\ncommand = "baton"\nargs = \["mcp"\]/);
+
+        const second = installCodexMcp(home);
+        assert.equal(second.installed, false);
+        assert.equal(
+            (readFileSync(join(home, ".codex", "config.toml"), "utf8").match(/mcp_servers\.baton/g) ?? []).length,
+            1,
+        );
+
+        rmSync(home, {recursive: true, force: true});
+    });
+});
 
 describe("installClaudeHooks", () => {
     it("adds PreCompact and SessionEnd, preserving existing settings, idempotently", () => {
@@ -83,6 +109,6 @@ describe("handleHookPayload", () => {
             cwd: mkdtempSync(join(tmpdir(), "baton-empty-")),
         }));
         assert.equal(noTranscript.ok, false);
-        assert.match(noTranscript.message, /no transcript/);
+        assert.match(noTranscript.message, /transcript/i);
     });
 });

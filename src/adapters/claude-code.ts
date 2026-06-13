@@ -174,15 +174,15 @@ function assistantEvents(content: unknown): PartialEvent[] {
     return out;
 }
 
-/** The one human-meaningful argument: path, command, url, pattern… */
-function extractTarget(input: unknown): string | undefined {
+/** The one human-meaningful argument: path, command, url, pattern… (shared across adapters) */
+export function extractTarget(input: unknown): string | undefined {
     if (input === null || typeof input !== "object") {
         return undefined;
     }
 
     const record = input as Record<string, unknown>;
 
-    for (const key of ["file_path", "path", "command", "url", "pattern", "query", "notebook_path"]) {
+    for (const key of ["file_path", "path", "command", "cmd", "url", "pattern", "query", "notebook_path"]) {
         const value = record[key];
 
         if (typeof value === "string" && value.trim()) {

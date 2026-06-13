@@ -26,6 +26,7 @@
     "schema": "tsx src/cli.ts schema > schemas/packet.v1.schema.json"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {

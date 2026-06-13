@@ -20,10 +20,11 @@ npm link             # puts `baton` on your PATH (works from any directory)
 baton --version
 ```
 
-## Status — Phase 0 + auto-capture (working)
+## Status — Phase 1 complete
 
 ```bash
-pnpm test            # 14 tests, offline
+pnpm test            # 28 tests, offline
+baton bench          # Continuity Bench: 5 scenarios / 25 fidelity checks
 pnpm typecheck
 
 # In ANY workspace where Claude Code has been working:
@@ -39,6 +40,10 @@ baton install-hooks claude-code      # PreCompact + SessionEnd hooks
 # Hand the task to a different agent:
 codex exec "$(baton resume)"         # or paste `baton resume` output anywhere
 
+# Or skip the paste entirely — Baton is an MCP server:
+claude mcp add baton -- baton mcp    # agents call baton_resume/baton_handoff
+                                     # /baton_verify/baton_status natively
+
 # Receiving side, before any edit:
 baton verify         # drift report vs. the packet's recorded git state
 baton status
@@ -51,8 +56,19 @@ choose one explicitly.
 
 ## What it does today
 
-- **Claude Code adapter** — normalizes transcript JSONL into a common ledger
-  vocabulary. Lenient by design: unknown event types are skipped, never fatal.
+- **Four adapters** — Claude Code (transcript JSONL, validated against real
+  sessions), Codex CLI (rollout JSONL, validated against real rollouts;
+  `--agent codex`), Google Antigravity (SQLite conversations via a
+  schemaless protobuf walker, validated against real sessions;
+  `--agent antigravity`), Gemini CLI (chat checkpoints;
+  `--agent gemini-cli`). All lenient by design: unknown event types are
+  skipped, never fatal.
+- **Continuity Bench** — `baton bench`: reproducible offline scoring of
+  packet fidelity (objective survival, failure surfacing, in-flight state,
+  redaction, chain integrity). Exit 1 on any failed check.
+- **Live bench** — `baton bench-live --exec "<agent cmd>" --baseline`: a real
+  receiving agent resumes a half-finished task from a packet; what it does is
+  scored mechanically against a cold-start baseline.
 - **Deterministic compiler** — git state, tool outcomes, in-flight calls are
   *extracted*, never invented. Narrative fields come from a pluggable
   `Summarizer` (heuristic by default — fully offline; LLM summarizers can
@@ -69,8 +85,10 @@ choose one explicitly.
 
 ## Roadmap (spec §11)
 
-Phase 1: Codex/Gemini/Pi adapters · MCP server · hook installers
-(`PreCompact` capture) · Continuity Bench. Phase 3: team plane on Cloudflare.
+Phase 2: live-agent Continuity Bench (agent B actually resumes; resume
+fidelity / re-work / constraint retention vs. cold start) · approvals in
+packets · LLM summarizer · Pi adapter. Phase 3: team plane on Cloudflare
+([docs/BATON_CLOUDFLARE.md](docs/BATON_CLOUDFLARE.md)).
 
 ## Repo conventions
 

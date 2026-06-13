@@ -41,14 +41,42 @@ pluggable interface for later).
 11. [x] `src/cli.ts` — `compile | resume | verify | status | schema`
 12. [x] Tests: redact, git (temp repo), adapter (inline fixture), compile e2e — **11/11 green**
 13. [x] `schemas/packet.v1.schema.json` generated artifact + README
-14. [ ] Phase 1a: Codex adapter (`~/.codex/sessions/**/rollout-*.jsonl`, RolloutLine/RolloutItem; see spec research — EventMsg types UserMessage/AgentMessage/TokenCount/TurnComplete; SessionMeta carries cwd)
-15. [ ] Phase 1b: Gemini adapter (`~/.gemini/tmp/<hash>/chats/*.json`, role/parts arrays)
+14. [x] Phase 1a: Codex adapter — field names VALIDATED against real local
+    rollouts (cli 0.104.x): {timestamp,type,payload}; messages from event_msg
+    only (response_item "message" = duplicates + developer context, skipped);
+    arguments is a JSON STRING; failure = "Process exited with code N"≠0;
+    discovery matches session_meta.cwd over newest ~60 rollouts.
+    Smoke-tested against a real 181-event rollout.
+15. [x] Phase 1b: Gemini adapter — GenAI Content arrays ({role, parts} with
+    text/functionCall/functionResponse); no call ids → name-based correlation
+    with synthetic ids; no cwd → discovery is global-newest, prefer
+    --transcript. ⚠ STILL UNVALIDATED against a real ~/.gemini checkpoint
+    (none on this machine) — diff the first real one against the fixture in
+    src/adapters/gemini.test.ts.
 16. [x] Phase 1c: `baton install-hooks claude-code` + `baton hook` stdin entrypoint
     (PreCompact→context_exhaustion, SessionEnd→session_end; merge-preserving,
     idempotent; hook always exits 0 so capture failures never disrupt a session)
-17. [ ] Phase 1d: MCP server (stdio): tools baton_handoff/resume/verify/status over the same core
-18. [ ] Phase 1e: Continuity Bench v0 (5 fixture tasks, resume-fidelity metrics; spec §10)
-19. [ ] Phase 1f: task chain persistence — `.baton/chain.jsonl` so seq/parent auto-increment instead of CLI flags
+17. [x] Phase 1d: MCP server (`baton mcp`, stdio) — baton_handoff/resume/
+    verify/status as native agent tools. Built on the SDK's LOW-LEVEL Server
+    API with plain JSON Schema inputs (deliberate: avoids zod v4 ↔ SDK's
+    bundled zod interop). All entry points (CLI, hook, MCP) now run through
+    one shared performHandoff() in src/handoff.ts. Tested with a real SDK
+    Client over InMemoryTransport. Register:
+    `claude mcp add baton -- baton mcp` / codex `[mcp_servers.baton]`.
+18. [x] Phase 1e: Continuity Bench v0 — `baton bench [--json <path>]`: 5
+    scenarios, 25 checks scoring packet FIDELITY (objective survival,
+    failure surfacing, in-flight state, redaction, compaction warnings,
+    chain integrity). Offline + reproducible; exit 1 on any failed check.
+    v0 scores the compiler mechanically; the live-agent resume bench
+    (spec §10 full method: agent B actually resumes, measure re-work/
+    constraint retention vs cold start) is the v1 bench and needs model
+    access — that is the headline Phase 2 item.
+19. [x] Phase 1f: chain persistence — chainFromPrior() reads the existing
+    .baton/handoff.json: next compile keeps taskId, sets parent to the prior
+    packet id, increments seq. Wired into both CLI compile (unless --task
+    overrides) and the hook path. Corrupt prior packet → fresh chain, never
+    a failed compile. (No separate chain.jsonl needed — the packet IS the
+    chain head; full chains arrive with the team plane.)
 20. [x] Phase 1g: global packaging — `prepare: tsc` builds on install,
     `npm link` puts `baton` on PATH (lands in the active nvm node's bin dir),
     `baton --version` reads ../package.json via createRequire (works from
@@ -86,20 +114,57 @@ pluggable interface for later).
   show the house style: execFile-no-shell, additive mirrors, node:test).
 - Commands: `pnpm typecheck` · `pnpm test` · `pnpm dev <cmd>` · `pnpm schema`
 
-## Next steps
+## PHASE 1 COMPLETE (2026-06-12)
 
-1. Phase 1a (Codex adapter): mirror the shape of
-   `src/adapters/claude-code.ts` — produce a `Ledger`, reuse everything else
-   unchanged. Rollouts live at `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`;
-   lines wrap RolloutItems ({type, payload}): session_meta (has cwd),
-   response_item (Responses-API items: message / function_call /
-   function_call_output — note arguments is a JSON STRING), event_msg
-   (user_message/agent_message), compacted. Validate against a REAL local
-   rollout before trusting field names — they are research-derived.
-   Add an inline fixture test like compile.test.ts's FIXTURE.
-2. Phase 1f (chain persistence) is small and high-value: read prior
-   .baton/handoff.json at compile time → auto taskId/parent/seq.
-3. Keep this file updated at every commit. Run `pnpm typecheck && pnpm test`
+All of plan items 1–20 are done: three adapters (claude-code validated
+against real transcripts, codex validated against real rollouts, gemini
+fixture-only), sealed packets + markdown twin, git snapshots + drift verify,
+redaction, chain persistence, lifecycle-hook capture, MCP server, global
+packaging, Continuity Bench v0. 28 tests, all entry points share
+performHandoff().
+
+## Phase 2 progress (2026-06-12, same day)
+
+- [x] **Antigravity adapter** — real-file validated (SQLite + schemaless
+  protobuf walker; step_type map empirical; discovery via run_command Cwd).
+  `--agent antigravity`. Legacy .pb conversations unsupported.
+- [x] **Codex MCP registration** — `baton install-hooks codex` appends
+  `[mcp_servers.baton]` to ~/.codex/config.toml (append-only, idempotent).
+- [x] **Live Continuity Bench harness** (`baton bench-live`) — fixture repo +
+  half-finished task; REAL receiving agent gets the resume prompt on stdin;
+  scored mechanically (objective restated / next step done / constraint
+  honored / completed work not redone), with a `--baseline` cold-start arm.
+  Harness PROVEN offline with scripted good/reckless agents (faithful → 4/4,
+  reckless → constraint+redo+unfinished all caught).
+- [ ] **Real-model live run — BLOCKED by environment, not by Baton:**
+  1. The installed Claude Code build has a `-p`-mode bug: any multi-turn
+     tool flow dies with API 400 "tool_use ids must be unique".
+     Repro: `cd $(mktemp -d) && echo "Create t.txt containing: hi" | claude -p --permission-mode acceptEdits`
+     (the file IS created; the next turn crashes). Not model-specific,
+     not env-leak (reproduced with sanitized env), prompt instructions
+     don't prevent it. Retry after the CLI updates.
+  2. Codex account usage limit was exhausted at the time
+     (`codex exec` itself works — note the binary on PATH is broken; use
+     `/Applications/Codex.app/Contents/Resources/codex exec --skip-git-repo-check -`).
+     Retry: `baton bench-live --exec "/Applications/Codex.app/Contents/Resources/codex exec --skip-git-repo-check -" --baseline`
+     — this is also the perfect demo: a CODEX agent resuming a task via a
+     Baton packet.
+
+## Next steps (remaining Phase 2)
+
+1. Run the live bench for real once an executor unblocks (see above);
+   publish the packet-vs-baseline delta in README.
+2. **Approvals in packets** — adapters don't yet extract operator
+   denials/grants; packet schema already has the field (bench-live plants
+   them manually today).
+3. **LLM summarizer** — model-backed `Summarizer` for better plan/decision
+   extraction; heuristic stays as the offline fallback.
+4. **Validate the Gemini adapter** against a real checkpoint (item 15).
+5. Dogfood: `baton install-hooks claude-code` + `claude mcp add baton` in
+   active workspaces. NOTE: Antigravity's terminal doesn't load nvm — its
+   shell shows `command not found: baton` (seen in a real conversation);
+   document PATH setup for Antigravity users.
+6. Keep this file updated at every commit. Run `pnpm typecheck && pnpm test`
    before committing. Commits: author Samwel Charles only, no AI trailers.
 
 ## Warnings

@@ -135,6 +135,19 @@ export function renderMarkdown(packet: Packet): string {
     return lines.join("\n");
 }
 
+/** One-screen packet summary (CLI `status` and MCP `baton_status`). */
+export function renderStatus(packet: Packet, sealVerified: boolean): string {
+    const p = packet.packet;
+
+    return [
+        `packet   ${p.id} (seq ${p.seq}${p.parent ? `, parent ${p.parent}` : ""})`,
+        `task     ${p.taskId} — ${packet.task.title}`,
+        `from     ${p.from.peer} (${p.from.agent}) · reason ${p.reason} · ${p.createdAt}`,
+        `seal     ${packet.seal ? (sealVerified ? "verified" : "INVALID") : "missing"}`,
+        `next     ${packet.next[0] ?? "(none)"}`,
+    ].join("\n");
+}
+
 /** Spec §7.3 — instructions wrapped around every packet at resume time. */
 export function renderResumePrompt(packet: Packet): string {
     return [

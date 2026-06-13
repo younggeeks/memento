@@ -1,8 +1,7 @@
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {homedir} from "node:os";
 import {join} from "node:path";
-import {latestClaudeTranscript, loadClaudeLedger} from "./adapters/claude-code.js";
-import {writePacketArtifacts} from "./artifacts.js";
-import {compilePacket} from "./compile.js";
+import {performHandoff} from "./handoff.js";
 import type {Packet} from "./packet.js";
 
 /**
@@ -75,6 +74,42 @@ export function installClaudeHooks(
     return {settingsPath, installed, skipped};
 }
 
+export interface CodexInstallResult {
+    configPath: string;
+    installed: boolean;
+}
+
+/**
+ * Register Baton as an MCP server in ~/.codex/config.toml so Codex can call
+ * baton_resume/baton_handoff natively. TOML is appended textually (no parser
+ * dependency): idempotent via a literal [mcp_servers.baton] check — the rest
+ * of the user's config is never rewritten.
+ */
+export function installCodexMcp(home: string = homedir()): CodexInstallResult {
+    const dir = join(home, ".codex");
+    const configPath = join(dir, "config.toml");
+    mkdirSync(dir, {recursive: true});
+
+    const existing = existsSync(configPath) ? readFileSync(configPath, "utf8") : "";
+
+    if (existing.includes("[mcp_servers.baton]")) {
+        return {configPath, installed: false};
+    }
+
+    const block = [
+        "",
+        "# Added by `baton install-hooks codex` — cross-agent session continuity.",
+        "[mcp_servers.baton]",
+        "command = \"baton\"",
+        "args = [\"mcp\"]",
+        "",
+    ].join("\n");
+
+    appendFileSync(configPath, existing.length > 0 && !existing.endsWith("\n") ? `\n${block}` : block);
+
+    return {configPath, installed: true};
+}
+
 interface HookPayload {
     hook_event_name?: string;
     transcript_path?: string;
@@ -97,28 +132,21 @@ export async function handleHookPayload(payloadJson: string): Promise<HookOutcom
     try {
         const payload = JSON.parse(payloadJson) as HookPayload;
         const workspaceDir = payload.cwd ?? process.cwd();
-        const transcript = payload.transcript_path && existsSync(payload.transcript_path)
-            ? payload.transcript_path
-            : latestClaudeTranscript(workspaceDir);
-
-        if (!transcript) {
-            return {ok: false, message: `baton hook: no transcript found for ${workspaceDir}`};
-        }
-
         const reason = REASON_BY_EVENT[payload.hook_event_name ?? ""] ?? "operator_switch";
-        const ledger = loadClaudeLedger(transcript);
 
-        if (ledger.events.length === 0) {
-            return {ok: false, message: "baton hook: transcript contained no usable events"};
-        }
-
-        const packet = await compilePacket({ledger, workspaceDir, reason});
-        const artifacts = writePacketArtifacts(workspaceDir, packet);
+        const result = await performHandoff({
+            workspaceDir,
+            agent: "claude-code",
+            reason,
+            ...(payload.transcript_path && existsSync(payload.transcript_path)
+                ? {transcript: payload.transcript_path}
+                : {}),
+        });
 
         return {
             ok: true,
-            message: `baton hook: sealed ${packet.packet.id} (${reason}) → ${artifacts.markdownPath}`,
-            packet,
+            message: `baton hook: sealed ${result.packet.packet.id} (${reason}) → ${result.artifacts.markdownPath}`,
+            packet: result.packet,
         };
     } catch (error) {
         // Hooks run inside someone's live session: degrade, never disrupt.

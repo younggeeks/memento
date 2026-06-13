@@ -1,25 +1,29 @@
 #!/usr/bin/env node
-import {existsSync, readFileSync} from "node:fs";
 import {createRequire} from "node:module";
-import {join, resolve} from "node:path";
-import {latestClaudeTranscript, loadClaudeLedger} from "./adapters/claude-code.js";
-import {writePacketArtifacts} from "./artifacts.js";
-import {compilePacket} from "./compile.js";
+import {resolve} from "node:path";
+import {loadPacket} from "./artifacts.js";
 import {verifyWorkspace} from "./git.js";
+import {performHandoff, REASONS} from "./handoff.js";
 import {handleHookPayload, installClaudeHooks, readStdin} from "./hooks.js";
-import {PacketSchema, packetJsonSchema, verifySeal, type Packet} from "./packet.js";
-import {renderResumePrompt} from "./render.js";
+import {runMcpServer} from "./mcp.js";
+import {packetJsonSchema, verifySeal, type Packet} from "./packet.js";
+import {renderResumePrompt, renderStatus} from "./render.js";
 
 const HELP = `baton — cross-agent session continuity
 
 Usage:
-  baton compile [--agent claude-code] [--transcript <path>] [--workspace <dir>]
-                [--reason <reason>] [--task <taskId>] [--no-snapshot]
+  baton compile [--agent claude-code|codex|gemini-cli|antigravity]
+                [--transcript <path>] [--workspace <dir>] [--reason <reason>]
+                [--task <taskId>] [--no-snapshot]
       Compile a Continuation Packet from an agent session and write it to
       <workspace>/.baton/handoff.json + HANDOFF.md.
-      --transcript defaults to the newest Claude Code transcript for the
-      workspace. --reason: context_exhaustion | operator_switch | session_end
-      | scheduled | team_handoff (default: operator_switch).
+      --transcript defaults to the newest session for the workspace
+      (claude-code: ~/.claude/projects; codex: ~/.codex/sessions matched by
+      session_meta.cwd; antigravity: ~/.gemini/antigravity/conversations
+      matched by tool cwd/paths; gemini-cli: newest checkpoint across all
+      projects — prefer --transcript there). --reason: context_exhaustion |
+      operator_switch | session_end | scheduled | team_handoff
+      (default: operator_switch).
 
   baton resume [--workspace <dir>]
       Print the resume prompt (instructions + packet) for pasting into, or
@@ -40,9 +44,30 @@ Usage:
       so a packet is compiled automatically the moment context pressure hits.
       --command defaults to "baton hook" (requires baton on PATH).
 
+  baton install-hooks codex
+      Register [mcp_servers.baton] in ~/.codex/config.toml so Codex calls
+      baton_resume / baton_handoff natively. Idempotent, append-only.
+
   baton hook
       Hook entrypoint: reads the Claude Code hook payload from stdin and
       compiles a packet from the session's own transcript. Always exits 0.
+
+  baton mcp
+      Run Baton as an MCP server over stdio, exposing baton_handoff,
+      baton_resume, baton_verify, baton_status as native agent tools.
+      Register: claude mcp add baton -- baton mcp
+
+  baton bench [--json <path>]
+      Run the Continuity Bench: fixed scenarios scoring packet fidelity
+      (objective survival, failure surfacing, in-flight state, redaction,
+      chain integrity). Offline, reproducible. Exit 1 on any failed check.
+
+  baton bench-live [--exec "<cmd>"] [--baseline] [--json <path>]
+      Live bench: a REAL receiving agent gets the resume prompt on stdin in
+      a fixture repo; what it does is scored mechanically (next step done,
+      constraint honored, completed work not redone). --baseline runs the
+      same task without the packet — the delta is what the packet buys.
+      Default executor: claude -p --permission-mode acceptEdits
 `;
 
 function flag(args: string[], name: string): string | undefined {
@@ -50,22 +75,16 @@ function flag(args: string[], name: string): string | undefined {
     return index !== -1 ? args[index + 1] : undefined;
 }
 
-function batonDir(workspace: string): string {
-    return join(workspace, ".baton");
-}
-
 function readPacket(workspace: string): Packet {
-    const path = join(batonDir(workspace), "handoff.json");
+    const packet = loadPacket(workspace);
 
-    if (!existsSync(path)) {
-        console.error(`No packet found at ${path} — run \`baton compile\` first.`);
+    if (!packet) {
+        console.error(`No packet found in ${workspace}/.baton — run \`baton compile\` first.`);
         process.exit(1);
     }
 
-    return PacketSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+    return packet;
 }
-
-const REASONS = ["context_exhaustion", "operator_switch", "session_end", "scheduled", "team_handoff"] as const;
 
 async function main(): Promise<void> {
     const [command, ...args] = process.argv.slice(2);
@@ -80,23 +99,6 @@ async function main(): Promise<void> {
 
     switch (command) {
         case "compile": {
-            const agent = flag(args, "--agent") ?? "claude-code";
-
-            if (agent !== "claude-code") {
-                console.error(`Adapter "${agent}" is not implemented yet (claude-code only in Phase 0).`);
-                process.exit(1);
-            }
-
-            const transcript = flag(args, "--transcript") ?? latestClaudeTranscript(workspace);
-
-            if (!transcript || !existsSync(transcript)) {
-                console.error(
-                    `No transcript found for ${workspace}.\n` +
-                    `Pass one explicitly: baton compile --transcript ~/.claude/projects/<dir>/<session>.jsonl`,
-                );
-                process.exit(1);
-            }
-
             const reasonInput = flag(args, "--reason") ?? "operator_switch";
 
             if (!(REASONS as readonly string[]).includes(reasonInput)) {
@@ -104,20 +106,21 @@ async function main(): Promise<void> {
                 process.exit(1);
             }
 
-            const ledger = loadClaudeLedger(transcript);
+            const agent = flag(args, "--agent");
+            const transcript = flag(args, "--transcript");
             const taskId = flag(args, "--task");
-            const packet = await compilePacket({
-                ledger,
+            const result = await performHandoff({
                 workspaceDir: workspace,
                 reason: reasonInput as Packet["packet"]["reason"],
+                ...(agent ? {agent} : {}),
+                ...(transcript ? {transcript} : {}),
                 ...(taskId ? {taskId} : {}),
                 ...(args.includes("--no-snapshot") ? {noSnapshot: true} : {}),
             });
 
-            const artifacts = writePacketArtifacts(workspace, packet);
-
-            console.log(`Sealed packet ${packet.packet.id} (task ${packet.packet.taskId})`);
-            console.log(`  ledger:    ${transcript} (${ledger.events.length} events)`);
+            const {packet, artifacts} = result;
+            console.log(`Sealed packet ${packet.packet.id} (task ${packet.packet.taskId}, seq ${packet.packet.seq})`);
+            console.log(`  ledger:    ${result.transcriptPath} (${result.eventCount} events)`);
             console.log(`  snapshot:  ${packet.workspace.git?.snapshotRef ?? "(none)"}`);
             console.log(`  redaction: ${packet.redaction.count} hit(s)`);
             console.log(`  wrote:     ${artifacts.jsonPath}`);
@@ -125,11 +128,66 @@ async function main(): Promise<void> {
             return;
         }
 
+        case "mcp": {
+            await runMcpServer();
+            return;
+        }
+
+        case "bench-live": {
+            const {runLiveBench, formatLiveBenchReport, shellExecutor} = await import("./bench-live.js");
+            const command = flag(args, "--exec") ?? "claude -p --permission-mode acceptEdits";
+            const report = await runLiveBench({
+                executor: shellExecutor(command),
+                executorLabel: command,
+                ...(args.includes("--baseline") ? {baseline: true} : {}),
+            });
+
+            console.log(formatLiveBenchReport(report));
+
+            const liveOut = flag(args, "--json");
+
+            if (liveOut) {
+                const {writeFileSync} = await import("node:fs");
+                writeFileSync(liveOut, `${JSON.stringify(report, null, 2)}\n`);
+                console.log(`report: ${liveOut}`);
+            }
+            return;
+        }
+
+        case "bench": {
+            const {runContinuityBench, formatBenchReport} = await import("./bench.js");
+            const report = await runContinuityBench();
+            console.log(formatBenchReport(report));
+
+            const out = flag(args, "--json");
+
+            if (out) {
+                const {writeFileSync} = await import("node:fs");
+                writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+                console.log(`report: ${out}`);
+            }
+
+            if (!report.allPassed) {
+                process.exit(1);
+            }
+            return;
+        }
+
         case "install-hooks": {
             const agent = args.find((arg) => !arg.startsWith("--")) ?? "claude-code";
 
+            if (agent === "codex") {
+                const {installCodexMcp} = await import("./hooks.js");
+                const result = installCodexMcp();
+                console.log(result.installed
+                    ? `Registered [mcp_servers.baton] in ${result.configPath}`
+                    : `Already registered in ${result.configPath} — left as-is.`);
+                console.log(`Codex can now call baton_resume / baton_handoff / baton_verify / baton_status natively.`);
+                return;
+            }
+
             if (agent !== "claude-code") {
-                console.error(`Hook installer for "${agent}" is not implemented yet (claude-code only).`);
+                console.error(`Installer for "${agent}" is not implemented yet (claude-code | codex).`);
                 process.exit(1);
             }
 
@@ -190,12 +248,7 @@ async function main(): Promise<void> {
 
         case "status": {
             const packet = readPacket(workspace);
-            const p = packet.packet;
-            console.log(`packet   ${p.id} (seq ${p.seq}${p.parent ? `, parent ${p.parent}` : ""})`);
-            console.log(`task     ${p.taskId} — ${packet.task.title}`);
-            console.log(`from     ${p.from.peer} (${p.from.agent}) · reason ${p.reason} · ${p.createdAt}`);
-            console.log(`seal     ${packet.seal ? (verifySeal(packet) ? "verified" : "INVALID") : "missing"}`);
-            console.log(`next     ${packet.next[0] ?? "(none)"}`);
+            console.log(renderStatus(packet, verifySeal(packet)));
             return;
         }
 
