@@ -13,7 +13,7 @@ import {INJECT_TARGETS, injectPacket, isInjectTarget} from "./inject/dispatch.js
 const HELP = `baton — cross-agent session continuity
 
 Usage:
-  baton compile [--agent claude-code|codex|gemini-cli|antigravity]
+  baton compile [--agent claude-code|codex|gemini-cli|antigravity|pi|opencode]
                 [--transcript <path>] [--workspace <dir>] [--reason <reason>]
                 [--task <taskId>] [--no-snapshot]
       Compile a Continuation Packet from an agent session and write it to
@@ -31,7 +31,7 @@ Usage:
   baton handoff <from> <to> [--workspace <dir>] [--reason <reason>]
       One shot: compile the latest <from> session and inject it as a native
       <to> session — the whole point of baton.
-        <from>: claude-code | codex | gemini-cli | antigravity
+        <from>: claude-code | codex | gemini-cli | antigravity | pi | opencode
         <to>:   codex | claude-code | antigravity
       e.g.  baton handoff codex claude-code
 

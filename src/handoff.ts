@@ -3,6 +3,8 @@ import {latestClaudeTranscript, loadClaudeLedger} from "./adapters/claude-code.j
 import {latestCodexRollout, loadCodexLedger} from "./adapters/codex.js";
 import {latestAntigravityConversation, loadAntigravityLedger} from "./adapters/antigravity.js";
 import {latestGeminiCheckpoint, loadGeminiLedger} from "./adapters/gemini.js";
+import {latestPiSession, loadPiLedger} from "./adapters/pi.js";
+import {latestOpencodeSession, loadOpencodeLedger} from "./adapters/opencode.js";
 import {chainFromPrior, writePacketArtifacts, type WrittenArtifacts} from "./artifacts.js";
 import {compilePacket} from "./compile.js";
 import type {Packet} from "./packet.js";
@@ -14,7 +16,7 @@ import type {Packet} from "./packet.js";
  * continuation, compilation, and artifact writing.
  */
 
-export const AGENTS = ["claude-code", "codex", "gemini-cli", "antigravity"] as const;
+export const AGENTS = ["claude-code", "codex", "gemini-cli", "antigravity", "pi", "opencode"] as const;
 export type AgentName = (typeof AGENTS)[number];
 
 export const REASONS = [
@@ -62,7 +64,11 @@ export async function performHandoff(options: PerformHandoffOptions): Promise<Ha
             ? loadGeminiLedger(transcript)
             : agent === "antigravity"
                 ? loadAntigravityLedger(transcript)
-                : loadClaudeLedger(transcript);
+                : agent === "pi"
+                    ? loadPiLedger(transcript)
+                    : agent === "opencode"
+                        ? loadOpencodeLedger(transcript)
+                        : loadClaudeLedger(transcript);
 
     if (ledger.events.length === 0) {
         throw new Error(`Transcript ${transcript} contained no usable events.`);
@@ -95,6 +101,12 @@ function discoverSession(agent: string, workspaceDir: string): string | undefine
             return latestGeminiCheckpoint();
         case "antigravity":
             return latestAntigravityConversation(workspaceDir);
+        case "pi":
+            return latestPiSession(workspaceDir);
+        // opencode sessions live in a global store with no cwd, so discovery is
+        // newest-session, not workspace-scoped — see adapters/opencode.ts.
+        case "opencode":
+            return latestOpencodeSession(workspaceDir);
         default:
             return latestClaudeTranscript(workspaceDir);
     }

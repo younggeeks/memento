@@ -61,8 +61,12 @@ baton status              # one-line summary
 | Codex | yes | yes |
 | Antigravity | yes | yes |
 | Gemini CLI | yes | paste |
+| Pi | yes | paste |
+| opencode | yes | paste |
 
-Adapters are lenient: unknown event types are skipped, never fatal.
+Adapters are lenient: unknown event types are skipped, never fatal. Pi and
+opencode are read sources today — `baton handoff pi claude-code` or
+`baton resume` to move their work into any native target.
 
 ## Examples per agent
 
@@ -122,7 +126,7 @@ heuristic and fully offline by default; swap in an LLM one if you want.
 ```bash
 git clone https://github.com/younggeeks/baton && cd baton
 pnpm install && pnpm build && npm link
-pnpm test          # 56 tests, offline
+pnpm test          # 62 tests, offline
 baton bench        # 5 scenarios, 25 fidelity checks
 ```
 
