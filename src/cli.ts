@@ -3,11 +3,12 @@ import {createRequire} from "node:module";
 import {resolve} from "node:path";
 import {loadPacket} from "./artifacts.js";
 import {verifyWorkspace} from "./git.js";
-import {performHandoff, REASONS} from "./handoff.js";
+import {AGENTS, performHandoff, REASONS} from "./handoff.js";
 import {handleHookPayload, installClaudeHooks, readStdin} from "./hooks.js";
 import {runMcpServer} from "./mcp.js";
 import {packetJsonSchema, verifySeal, type Packet} from "./packet.js";
 import {renderResumePrompt, renderStatus} from "./render.js";
+import {INJECT_TARGETS, injectPacket, isInjectTarget} from "./inject/dispatch.js";
 
 const HELP = `baton — cross-agent session continuity
 
@@ -26,6 +27,13 @@ Usage:
         codex        → ~/.codex/sessions/<date>/rollout-*.jsonl  + SQLite index
         antigravity  → brain logs + SQLite
         claude-code  → ~/.claude/projects/<workspace>/<uuid>.jsonl
+
+  baton handoff <from> <to> [--workspace <dir>] [--reason <reason>]
+      One shot: compile the latest <from> session and inject it as a native
+      <to> session — the whole point of baton.
+        <from>: claude-code | codex | gemini-cli | antigravity
+        <to>:   codex | claude-code | antigravity
+      e.g.  baton handoff codex claude-code
 
   baton resume [--workspace <dir>]
       Print the resume prompt for pasting into any agent:
@@ -133,54 +141,61 @@ async function main(): Promise<void> {
         case "inject": {
             const target = args.find((a) => !a.startsWith("--"));
 
-            if (target !== "codex" && target !== "antigravity" && target !== "claude-code") {
-                console.error(`Usage: baton inject codex|antigravity|claude-code [--workspace <dir>]`);
+            if (!target || !isInjectTarget(target)) {
+                console.error(`Usage: baton inject ${INJECT_TARGETS.join("|")} [--workspace <dir>]`);
                 process.exit(1);
             }
 
             const packet = readPacket(workspace);
 
-            if (target === "codex") {
-                const {injectCodexSession} = await import("./inject/codex.js");
-
-                try {
-                    const r = injectCodexSession(packet, workspace);
-                    console.log(`Injected Codex session:`);
-                    console.log(`  id:      ${r.sessionId}`);
-                    console.log(`  rollout: ${r.rolloutPath}`);
-                    console.log(`  sqlite:  ${r.sqliteUpdated ? "updated" : "skipped/unavailable"}`);
-                    console.log(`  Open Codex — the session will appear in Recent.`);
-                } catch (err) {
-                    console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
-                    process.exit(1);
-                }
-            } else if (target === "antigravity") {
-                const {injectAntigravitySession} = await import("./inject/antigravity.js");
-
-                try {
-                    const r = injectAntigravitySession(packet, workspace);
-                    console.log(`Injected Antigravity session:`);
-                    console.log(`  id:         ${r.sessionId}`);
-                    console.log(`  transcript: ${r.transcriptPath}`);
-                    console.log(`  sqlite:     ${r.sqliteUpdated ? "updated" : "skipped/unavailable"}`);
-                    console.log(`  Open Antigravity — the session will appear in the sidebar.`);
-                } catch (err) {
-                    console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
-                    process.exit(1);
-                }
-            } else {
-                const {injectClaudeCode} = await import("./inject/claude-code.js");
-
-                try {
-                    const r = injectClaudeCode(packet, workspace);
-                    console.log(`Injected Claude Code session:`);
-                    console.log(`  file: ${r.sessionFile}`);
-                    console.log(`  Open Claude Code in this workspace — the continuation will appear in Recent.`);
-                } catch (err) {
-                    console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
-                    process.exit(1);
-                }
+            try {
+                const lines = await injectPacket(target, packet, workspace);
+                console.log(lines.join("\n"));
+            } catch (err) {
+                console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
+                process.exit(1);
             }
+            return;
+        }
+
+        case "handoff": {
+            // One shot: compile from <from>, inject into <to>. The whole point
+            // of baton — pass the live session straight to the next agent.
+            const positionals = args.filter((a) => !a.startsWith("--"));
+            const from = positionals[0];
+            const to = positionals[1];
+
+            if (!from || !to || !(AGENTS as readonly string[]).includes(from) || !isInjectTarget(to)) {
+                console.error(`Usage: baton handoff <from> <to>    e.g. baton handoff codex claude-code`);
+                console.error(`  <from> (session to read): ${AGENTS.join(" | ")}`);
+                console.error(`  <to>   (native target):   ${INJECT_TARGETS.join(" | ")}`);
+                process.exit(1);
+            }
+
+            const reasonInput = flag(args, "--reason") ?? "operator_switch";
+            if (!(REASONS as readonly string[]).includes(reasonInput)) {
+                console.error(`Unknown --reason "${reasonInput}". One of: ${REASONS.join(", ")}`);
+                process.exit(1);
+            }
+
+            const transcript = flag(args, "--transcript");
+            const result = await performHandoff({
+                workspaceDir: workspace,
+                reason: reasonInput as Packet["packet"]["reason"],
+                agent: from,
+                ...(transcript ? {transcript} : {}),
+                ...(args.includes("--no-snapshot") ? {noSnapshot: true} : {}),
+            });
+            console.log(`Compiled packet ${result.packet.packet.id} from ${from} (${result.eventCount} events).`);
+
+            try {
+                const lines = await injectPacket(to, result.packet, workspace);
+                console.log(lines.join("\n"));
+            } catch (err) {
+                console.error(`Inject failed: ${err instanceof Error ? err.message : String(err)}`);
+                process.exit(1);
+            }
+            console.log(`\nHanded off ${from} → ${to}.`);
             return;
         }
 

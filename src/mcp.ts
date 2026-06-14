@@ -8,6 +8,7 @@ import {
 import {loadPacket} from "./artifacts.js";
 import {verifyWorkspace} from "./git.js";
 import {AGENTS, performHandoff, REASONS} from "./handoff.js";
+import {INJECT_TARGETS, injectPacket, isInjectTarget} from "./inject/dispatch.js";
 import {verifySeal, type Packet} from "./packet.js";
 import {renderResumePrompt, renderStatus} from "./render.js";
 
@@ -36,12 +37,14 @@ const TOOLS = [
         description:
             "Compile a sealed Continuation Packet from the workspace's latest agent session " +
             "(or an explicit transcript) and write .baton/handoff.json + HANDOFF.md. " +
+            "Pass `to` to also inject it as a native session for that agent in one step. " +
             "Successive calls chain automatically (same task, parent pointer, seq+1).",
         inputSchema: {
             type: "object",
             properties: {
                 ...WORKSPACE_PROP,
                 agent: {type: "string", enum: [...AGENTS], description: "Which agent's session to capture (default claude-code)."},
+                to: {type: "string", enum: [...INJECT_TARGETS], description: "Optional: also inject the packet as a native session for this agent."},
                 transcript: {type: "string", description: "Explicit session file; defaults to newest for the workspace."},
                 reason: {type: "string", enum: [...REASONS], description: "Why the handoff is happening (default operator_switch)."},
             },
@@ -96,6 +99,11 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<To
                 throw new Error(`Unknown reason "${reason}". One of: ${REASONS.join(", ")}`);
             }
 
+            const to = typeof args.to === "string" ? args.to : undefined;
+            if (to && !isInjectTarget(to)) {
+                throw new Error(`Unknown target "${to}". One of: ${INJECT_TARGETS.join(", ")}`);
+            }
+
             const result = await performHandoff({
                 workspaceDir: workspace,
                 ...(typeof args.agent === "string" ? {agent: args.agent} : {}),
@@ -103,15 +111,19 @@ async function dispatch(name: string, args: Record<string, unknown>): Promise<To
                 ...(reason ? {reason: reason as Packet["packet"]["reason"]} : {}),
             });
 
-            return {
-                text: [
-                    `Sealed packet ${result.packet.packet.id} (task ${result.packet.packet.taskId}, seq ${result.packet.packet.seq})`,
-                    `ledger: ${result.transcriptPath} (${result.eventCount} events)`,
-                    `snapshot: ${result.packet.workspace.git?.snapshotRef ?? "(none)"}`,
-                    `redaction: ${result.packet.redaction.count} hit(s)`,
-                    `wrote: ${result.artifacts.jsonPath}`,
-                ].join("\n"),
-            };
+            const out = [
+                `Sealed packet ${result.packet.packet.id} (task ${result.packet.packet.taskId}, seq ${result.packet.packet.seq})`,
+                `ledger: ${result.transcriptPath} (${result.eventCount} events)`,
+                `snapshot: ${result.packet.workspace.git?.snapshotRef ?? "(none)"}`,
+                `redaction: ${result.packet.redaction.count} hit(s)`,
+                `wrote: ${result.artifacts.jsonPath}`,
+            ];
+
+            if (to && isInjectTarget(to)) {
+                out.push("", ...(await injectPacket(to, result.packet, workspace)));
+            }
+
+            return {text: out.join("\n")};
         }
 
         case "baton_resume": {

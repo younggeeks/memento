@@ -36,10 +36,18 @@ No copy-paste, no re-explaining what you were doing.
 
 ## By hand
 
+One command does it — compile the source session and inject it into the target:
+
 ```bash
-baton compile            # capture the current session into a packet
+baton handoff codex claude-code      # move your Codex session into Claude Code
+baton handoff claude-code codex      # ...or the other way
+```
+
+Or run the steps individually:
+
+```bash
+baton compile             # capture the current session into a packet
 baton inject codex        # write it as a native Codex session
-baton inject claude-code  # or back into Claude Code (workspace switches)
 baton resume | pbcopy     # or paste the resume prompt into Gemini, Pi, anything
 baton verify              # check the workspace hasn't drifted from the packet
 baton status              # one-line summary
@@ -58,43 +66,41 @@ Adapters are lenient: unknown event types are skipped, never fatal.
 
 ## Examples per agent
 
-`baton compile --agent <source>` reads that agent's latest session; `baton inject
-<target>` writes a native session for an agent that supports it; `baton resume`
-prints a prompt to paste anywhere.
+`baton handoff <from> <to>` compiles the source session and injects it into the
+target in one step; `baton resume` prints a prompt to paste into an agent with no
+native injector.
 
 ### Claude Code
 
 ```bash
 # Hand the current session to Codex when context runs low:
-baton compile --agent claude-code --reason context_exhaustion
-baton inject codex
+baton handoff claude-code codex --reason context_exhaustion
 
-# Or continue in another Claude Code window / workspace:
+# Continue in another Claude Code workspace (compile here, inject there):
+baton compile --agent claude-code
 baton inject claude-code --workspace ../other-checkout
 ```
 
 ### Codex
 
 ```bash
-# Capture a Codex rollout and continue in Claude Code:
-baton compile --agent codex
-baton inject claude-code
+# Move a Codex session into Claude Code:
+baton handoff codex claude-code
 
 # Or pipe the resume prompt straight into a fresh Codex run:
-codex exec "$(baton resume)"
+baton compile --agent codex && codex exec "$(baton resume)"
 ```
 
 ### Antigravity
 
 ```bash
-baton compile --agent antigravity
-baton inject antigravity     # writes a native session (transcript + SQLite)
+baton handoff claude-code antigravity   # native session (transcript + SQLite)
 ```
 
 ### Gemini CLI
 
 ```bash
-# Gemini has no native session write yet — paste the resume prompt:
+# Gemini has no native injector — paste the resume prompt:
 baton compile --agent gemini-cli
 baton resume | pbcopy
 ```
