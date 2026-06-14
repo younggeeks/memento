@@ -1,6 +1,6 @@
 {
-  "name": "@samjunio_/baton",
-  "version": "0.1.0",
+  "name": "@samjurnio_/baton",
+  "version": "0.1.1",
   "description": "Cross-agent session continuity: hand off in-progress coding tasks between Claude Code, Codex, Gemini CLI, Pi and others.",
   "type": "module",
   "license": "Apache-2.0",
@@ -19,12 +19,12 @@
   },
   "scripts": {
     "dev": "tsx src/cli.ts",
-    "build": "tsc",
+    "build": "tsc && chmod +x dist/cli.js",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "schema": "tsx src/cli.ts schema > schemas/packet.v1.schema.json",
     "pack:dry": "npm pack --dry-run",
-    "smoke:pack": "mkdir -p /tmp/baton-pack-smoke && pnpm pack --pack-destination /tmp/baton-pack-smoke && npm exec --yes --package /tmp/baton-pack-smoke/samjunio_-baton-$(node -p \"require('./package.json').version\").tgz -- baton version",
+    "smoke:pack": "mkdir -p /tmp/baton-pack-smoke && pnpm pack --pack-destination /tmp/baton-pack-smoke && npm exec --yes --package /tmp/baton-pack-smoke/samjurnio_-baton-$(node -p \"require('./package.json').version\").tgz -- baton version",
     "prepack": "pnpm build && pnpm schema",
     "prepublishOnly": "pnpm typecheck && pnpm test"
   },
