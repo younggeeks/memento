@@ -1,5 +1,5 @@
 {
-  "name": "@samjunior/baton",
+  "name": "@samjunio_/baton",
   "version": "0.1.0",
   "description": "Cross-agent session continuity: hand off in-progress coding tasks between Claude Code, Codex, Gemini CLI, Pi and others.",
   "type": "module",
@@ -24,7 +24,7 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "schema": "tsx src/cli.ts schema > schemas/packet.v1.schema.json",
     "pack:dry": "npm pack --dry-run",
-    "smoke:pack": "mkdir -p /tmp/baton-pack-smoke && pnpm pack --pack-destination /tmp/baton-pack-smoke && npm exec --yes --package /tmp/baton-pack-smoke/samjunior-baton-$(node -p \"require('./package.json').version\").tgz -- baton version",
+    "smoke:pack": "mkdir -p /tmp/baton-pack-smoke && pnpm pack --pack-destination /tmp/baton-pack-smoke && npm exec --yes --package /tmp/baton-pack-smoke/samjunio_-baton-$(node -p \"require('./package.json').version\").tgz -- baton version",
     "prepack": "pnpm build && pnpm schema",
     "prepublishOnly": "pnpm typecheck && pnpm test"
   },

@@ -14,14 +14,14 @@ Design rationale and competitive landscape: [docs/BATON_SPEC.md](docs/BATON_SPEC
 ## Install
 
 ```bash
-npx @samjunior/baton --version
-npx @samjunior/baton compile --reason context_exhaustion
+npx @samjunio_/baton --version
+npx @samjunio_/baton compile --reason context_exhaustion
 ```
 
 Or install it globally:
 
 ```bash
-npm install -g @samjunior/baton
+npm install -g @samjunio_/baton
 baton --version
 ```
 
@@ -132,7 +132,7 @@ The live bench (`baton bench-live`) runs a real receiving agent against a fixtur
 ## Package release
 
 Baton is packaged like a standard npm CLI: the npm package is
-`@samjunior/baton`, `package.json` exposes a `bin.baton` entry pointing at
+`@samjunio_/baton`, `package.json` exposes a `bin.baton` entry pointing at
 `dist/cli.js`, and the published tarball contains only `dist`, `schemas`,
 `README.md`, and `LICENSE`.
 
@@ -144,7 +144,7 @@ pnpm smoke:pack
 npm publish --access public
 ```
 
-The scoped package runs through `npx @samjunior/baton <command>`. Global
+The scoped package runs through `npx @samjunio_/baton <command>`. Global
 installs still expose the short `baton` executable because the package's `bin`
 name is `baton`.
 
