@@ -3,8 +3,6 @@
 > Living handoff note for whichever agent continues this work (Claude Code,
 > Codex, Gemini, Pi, human). Updated at every commit. This file IS the manual
 > version of the product being built — read it fully before acting.
-> Authoritative design: [docs/BATON_SPEC.md](docs/BATON_SPEC.md) (read §5–§7
-> first), Cloudflare team plane in [docs/BATON_CLOUDFLARE.md](docs/BATON_CLOUDFLARE.md).
 
 ## Objective
 

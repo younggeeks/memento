@@ -5,3 +5,4 @@ dist/
 .baton/
 live-bench-report.json
 .claude/
+.npmrc

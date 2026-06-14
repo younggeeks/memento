@@ -51,10 +51,53 @@ baton status              # one-line summary
 |---|---|---|
 | Claude Code | yes | yes |
 | Codex | yes | yes |
+| Antigravity | yes | yes |
 | Gemini CLI | yes | paste |
-| Antigravity | yes | paste |
 
 Adapters are lenient: unknown event types are skipped, never fatal.
+
+## Examples per agent
+
+`baton compile --agent <source>` reads that agent's latest session; `baton inject
+<target>` writes a native session for an agent that supports it; `baton resume`
+prints a prompt to paste anywhere.
+
+### Claude Code
+
+```bash
+# Hand the current session to Codex when context runs low:
+baton compile --agent claude-code --reason context_exhaustion
+baton inject codex
+
+# Or continue in another Claude Code window / workspace:
+baton inject claude-code --workspace ../other-checkout
+```
+
+### Codex
+
+```bash
+# Capture a Codex rollout and continue in Claude Code:
+baton compile --agent codex
+baton inject claude-code
+
+# Or pipe the resume prompt straight into a fresh Codex run:
+codex exec "$(baton resume)"
+```
+
+### Antigravity
+
+```bash
+baton compile --agent antigravity
+baton inject antigravity     # writes a native session (transcript + SQLite)
+```
+
+### Gemini CLI
+
+```bash
+# Gemini has no native session write yet — paste the resume prompt:
+baton compile --agent gemini-cli
+baton resume | pbcopy
+```
 
 ## What carries over
 
@@ -76,7 +119,5 @@ pnpm install && pnpm build && npm link
 pnpm test          # 56 tests, offline
 baton bench        # 5 scenarios, 25 fidelity checks
 ```
-
-Design notes and the planned Cloudflare team store: [docs/BATON_SPEC.md](docs/BATON_SPEC.md), [docs/BATON_CLOUDFLARE.md](docs/BATON_CLOUDFLARE.md).
 
 License: Apache-2.0 © Samwel Charles
