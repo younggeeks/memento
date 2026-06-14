@@ -105,20 +105,27 @@ describe("Codex Session Injection", () => {
         assert.ok(existsSync(result.rolloutPath));
         assert.equal(result.sqliteUpdated, true);
 
-        // Verify Rollout contents
-        const content = readFileSync(result.rolloutPath, "utf8").trim().split("\n");
-        assert.equal(content.length, 3);
-        
-        const meta = JSON.parse(content[0]);
+        // Verify rollout contents by structure (not fixed positions)
+        const records = readFileSync(result.rolloutPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+        const meta = records[0];
         assert.equal(meta.type, "session_meta");
         assert.equal(meta.payload.id, result.sessionId);
+        // session_meta must carry the fields Codex needs to resume
+        assert.equal(meta.payload.model_provider, "openai");
 
-        const msg = JSON.parse(content[1]);
-        assert.equal(msg.type, "event_msg");
-        assert.ok(msg.payload.message.includes("continuing a task another agent started"));
+        // The resume prompt must reach the MODEL as a response_item message —
+        // not only the TUI event log — or the continuing agent sees nothing.
+        const resumeItem = records.find(
+            (r: any) => r.type === "response_item" && r.payload?.type === "message" &&
+                r.payload.role === "user" &&
+                JSON.stringify(r.payload.content).includes("continuing a task another agent started"),
+        );
+        assert.ok(resumeItem, "resume prompt must be a response_item message, not just event_msg");
 
-        const turn = JSON.parse(content[2]);
-        assert.equal(turn.type, "turn_context");
+        // It should also appear in the TUI event log, and a turn_context must close it
+        assert.ok(records.some((r: any) => r.type === "event_msg" && r.payload?.message?.includes("continuing a task")));
+        assert.ok(records.some((r: any) => r.type === "turn_context"));
 
         // Verify SQLite record
         const require = createRequire(import.meta.url);
@@ -204,48 +211,30 @@ describe("Codex Session Injection", () => {
         };
 
         const result = injectCodexSession(packetWithLedger, mockHome, mockHome);
-        const content = readFileSync(result.rolloutPath, "utf8").trim().split("\n");
+        const records = readFileSync(result.rolloutPath, "utf8").trim().split("\n").map((l) => JSON.parse(l));
 
-        // The rollout should contain:
-        // 1. session_meta
-        // 2. event_msg (user message: Run test)
-        // 3. event_msg (agent message: I will call run_command)
-        // 4. response_item (function_call: exec_command with cmd: pnpm test)
-        // 5. response_item (function_call_output: Process exited with code 0)
-        // 6. event_msg (agent message: I will view file)
-        // 7. response_item (function_call: exec_command with cmd: cat src/cli.ts)
-        // 8. response_item (function_call_output: Process exited with code 1)
-        // 9. event_msg (resume message)
-        // 10. turn_context
+        // Messages must reach the model as response_item messages (the resume
+        // context), in addition to the TUI event_msg log.
+        const msgItems = records.filter((r: any) => r.type === "response_item" && r.payload?.type === "message");
+        const textOf = (m: any) => m.payload.content.map((c: any) => c.text).join("");
+        assert.ok(msgItems.some((m: any) => m.payload.role === "user" && textOf(m) === "Run test"));
+        assert.ok(msgItems.some((m: any) => m.payload.role === "assistant" && textOf(m).includes("I will call run_command")));
+        assert.ok(msgItems.some((m: any) => m.payload.role === "assistant" && textOf(m).includes("I will view file")));
 
-        assert.equal(content.length, 10);
+        // Tool calls translate to exec_command function_calls
+        const calls = records.filter((r: any) => r.type === "response_item" && r.payload?.type === "function_call");
+        const cmds = calls.map((c: any) => JSON.parse(c.payload.arguments).cmd);
+        assert.ok(cmds.includes("pnpm test"));
+        assert.ok(cmds.includes("cat src/cli.ts"));
 
-        const userMsg = JSON.parse(content[1]);
-        assert.equal(userMsg.payload.message, "Run test");
+        // Outcomes translate to function_call_output with exit codes
+        const outs = records
+            .filter((r: any) => r.type === "response_item" && r.payload?.type === "function_call_output")
+            .map((o: any) => o.payload.output);
+        assert.ok(outs.some((o: string) => o.startsWith("Process exited with code 0") && o.includes("1 passing")));
+        assert.ok(outs.some((o: string) => o.startsWith("Process exited with code 1") && o.includes("file not found")));
 
-        const agentMsg = JSON.parse(content[2]);
-        assert.equal(agentMsg.payload.message, "I will call run_command");
-
-        const toolCall1 = JSON.parse(content[3]);
-        assert.equal(toolCall1.payload.type, "function_call");
-        assert.equal(toolCall1.payload.name, "exec_command");
-        const args1 = JSON.parse(toolCall1.payload.arguments);
-        assert.equal(args1.cmd, "pnpm test");
-
-        const output1 = JSON.parse(content[4]);
-        assert.equal(output1.payload.type, "function_call_output");
-        assert.ok(output1.payload.output.startsWith("Process exited with code 0"));
-        assert.ok(output1.payload.output.includes("1 passing"));
-
-        const toolCall2 = JSON.parse(content[6]);
-        assert.equal(toolCall2.payload.type, "function_call");
-        assert.equal(toolCall2.payload.name, "exec_command");
-        const args2 = JSON.parse(toolCall2.payload.arguments);
-        assert.equal(args2.cmd, "cat src/cli.ts");
-
-        const output2 = JSON.parse(content[7]);
-        assert.equal(output2.payload.type, "function_call_output");
-        assert.ok(output2.payload.output.startsWith("Process exited with code 1"));
-        assert.ok(output2.payload.output.includes("file not found"));
+        // TUI event log still carries the user/agent messages
+        assert.ok(records.some((r: any) => r.type === "event_msg" && r.payload?.type === "user_message"));
     });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@samjurnio_/baton",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Cross-agent session continuity: hand off in-progress coding tasks between Claude Code, Codex, Gemini CLI, Pi and others.",
   "type": "module",
   "license": "Apache-2.0",

@@ -145,6 +145,12 @@ export function injectCodexSession(
             originator: "baton",
             cli_version: "0.140.0-alpha.2",
             source: "vscode",
+            // Codex rebuilds model context from response_items and needs these
+            // meta fields to resume cleanly; omitting them leaves the session
+            // un-resumable ("nothing carried over").
+            model_provider: "openai",
+            base_instructions: null,
+            dynamic_tools: [],
             git: packet.workspace.git ? {
                 commit_hash: packet.workspace.git.headSha,
                 branch: packet.workspace.git.branch,
@@ -157,6 +163,8 @@ export function injectCodexSession(
     for (const event of ledgerEvents) {
         const at = event.at ?? nowIso;
         if (event.type === "message.user") {
+            // event_msg drives the TUI scrollback; response_item drives the
+            // model's conversation history on resume. Both are required.
             lines.push(JSON.stringify({
                 timestamp: at,
                 type: "event_msg",
@@ -164,6 +172,15 @@ export function injectCodexSession(
                     type: "user_message",
                     message: event.content,
                     kind: "plain",
+                },
+            }));
+            lines.push(JSON.stringify({
+                timestamp: at,
+                type: "response_item",
+                payload: {
+                    type: "message",
+                    role: "user",
+                    content: [{type: "input_text", text: event.content}],
                 },
             }));
         } else if (event.type === "message.assistant") {
@@ -174,6 +191,15 @@ export function injectCodexSession(
                     type: "agent_message",
                     message: event.content,
                     phase: "final_answer",
+                },
+            }));
+            lines.push(JSON.stringify({
+                timestamp: at,
+                type: "response_item",
+                payload: {
+                    type: "message",
+                    role: "assistant",
+                    content: [{type: "output_text", text: event.content}],
                 },
             }));
         } else if (event.type === "tool.called" && event.tool) {
@@ -221,6 +247,18 @@ export function injectCodexSession(
             type: "user_message",
             message: codexResumeMessage,
             kind: "plain",
+        },
+    }));
+    // The resume prompt must reach the model, so it also goes in as a
+    // response_item message — without this, the continuing agent never sees
+    // the objective or next steps.
+    lines.push(JSON.stringify({
+        timestamp: nowIso,
+        type: "response_item",
+        payload: {
+            type: "message",
+            role: "user",
+            content: [{type: "input_text", text: codexResumeMessage}],
         },
     }));
 
