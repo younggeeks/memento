@@ -17,7 +17,7 @@ describe("packet chain persistence", () => {
     let repo: string;
 
     before(() => {
-        repo = mkdtempSync(join(tmpdir(), "baton-chain-"));
+        repo = mkdtempSync(join(tmpdir(), "memento-chain-"));
         execFileSync("git", ["-C", repo, "init", "-q"]);
         execFileSync("git", ["-C", repo, "config", "user.email", "t@e.com"]);
         execFileSync("git", ["-C", repo, "config", "user.name", "T"]);
@@ -57,7 +57,7 @@ describe("packet chain persistence", () => {
     });
 
     it("starts a fresh chain when the prior packet is unreadable", () => {
-        writeFileSync(join(repo, ".baton", "handoff.json"), "{corrupted");
+        writeFileSync(join(repo, ".memento", "handoff.json"), "{corrupted");
         assert.equal(chainFromPrior(repo), undefined);
     });
 });

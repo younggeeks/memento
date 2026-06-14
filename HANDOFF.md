@@ -1,4 +1,4 @@
-# HANDOFF — baton.ai implementation
+# HANDOFF — memento.ai implementation
 
 > Living handoff note for whichever agent continues this work (Claude Code,
 > Codex, Gemini, Pi, human). Updated at every commit. This file IS the manual
@@ -6,7 +6,7 @@
 
 ## Objective
 
-Implement **Baton Phase 0 → Phase 1** (spec §11): a TypeScript CLI that
+Implement **Memento Phase 0 → Phase 1** (spec §11): a TypeScript CLI that
 compiles a **Continuation Packet v1** from a real agent session (Claude Code
 transcript JSONL first), renders the markdown twin, snapshots workspace state
 via git, redacts secrets, and can verify/resume on the receiving side.
@@ -31,7 +31,7 @@ pluggable interface for later).
 3. [x] `src/ledger.ts` — normalized ledger event vocabulary (spec §5.2)
 4. [x] `src/packet.ts` — Packet v1 zod schema + canonical-JSON sha256 seal/verify
 5. [x] `src/redact.ts` — secret redaction (AWS/GitHub/JWT/PEM/Slack/Bearer/KEY=)
-6. [x] `src/git.ts` — capture state, shadow snapshot to `refs/baton/<cpId>` via temp index, drift verify
+6. [x] `src/git.ts` — capture state, shadow snapshot to `refs/memento/<cpId>` via temp index, drift verify
 7. [x] `src/summarize.ts` — Summarizer interface + HeuristicSummarizer (no LLM)
 8. [x] `src/adapters/claude-code.ts` — transcript JSONL → ledger (+ auto-discovery under ~/.claude/projects)
 9. [x] `src/compile.ts` — ledger + workspace → sealed packet
@@ -51,17 +51,17 @@ pluggable interface for later).
     --transcript. ⚠ STILL UNVALIDATED against a real ~/.gemini checkpoint
     (none on this machine) — diff the first real one against the fixture in
     src/adapters/gemini.test.ts.
-16. [x] Phase 1c: `baton install-hooks claude-code` + `baton hook` stdin entrypoint
+16. [x] Phase 1c: `memento install-hooks claude-code` + `memento hook` stdin entrypoint
     (PreCompact→context_exhaustion, SessionEnd→session_end; merge-preserving,
     idempotent; hook always exits 0 so capture failures never disrupt a session)
-17. [x] Phase 1d: MCP server (`baton mcp`, stdio) — baton_handoff/resume/
+17. [x] Phase 1d: MCP server (`memento mcp`, stdio) — memento_handoff/resume/
     verify/status as native agent tools. Built on the SDK's LOW-LEVEL Server
     API with plain JSON Schema inputs (deliberate: avoids zod v4 ↔ SDK's
     bundled zod interop). All entry points (CLI, hook, MCP) now run through
     one shared performHandoff() in src/handoff.ts. Tested with a real SDK
     Client over InMemoryTransport. Register:
-    `claude mcp add baton -- baton mcp` / codex `[mcp_servers.baton]`.
-18. [x] Phase 1e: Continuity Bench v0 — `baton bench [--json <path>]`: 5
+    `claude mcp add memento -- memento mcp` / codex `[mcp_servers.memento]`.
+18. [x] Phase 1e: Continuity Bench v0 — `memento bench [--json <path>]`: 5
     scenarios, 25 checks scoring packet FIDELITY (objective survival,
     failure surfacing, in-flight state, redaction, compaction warnings,
     chain integrity). Offline + reproducible; exit 1 on any failed check.
@@ -70,16 +70,16 @@ pluggable interface for later).
     constraint retention vs cold start) is the v1 bench and needs model
     access — that is the headline Phase 2 item.
 19. [x] Phase 1f: chain persistence — chainFromPrior() reads the existing
-    .baton/handoff.json: next compile keeps taskId, sets parent to the prior
+    .memento/handoff.json: next compile keeps taskId, sets parent to the prior
     packet id, increments seq. Wired into both CLI compile (unless --task
     overrides) and the hook path. Corrupt prior packet → fresh chain, never
     a failed compile. (No separate chain.jsonl needed — the packet IS the
     chain head; full chains arrive with the team plane.)
 20. [x] Phase 1g: global packaging — `prepare: tsc` builds on install,
-    `npm link` puts `baton` on PATH (lands in the active nvm node's bin dir),
-    `baton --version` reads ../package.json via createRequire (works from
+    `npm link` puts `memento` on PATH (lands in the active nvm node's bin dir),
+    `memento --version` reads ../package.json via createRequire (works from
     both src/ and dist/). Verified end-to-end from an unrelated temp dir:
-    compile → verify → resume → `git show refs/baton/<cp>:file` returned the
+    compile → verify → resume → `git show refs/memento/<cp>:file` returned the
     UNCOMMITTED file content.
 
 ## Verified working (2026-06-12)
@@ -96,7 +96,7 @@ pluggable interface for later).
   heuristic (objective = first user message; next-steps from ledger tail).
   Keeps the CLI offline and testable. (spec §7.2 allows this split.)
 - **Git snapshot via temp `GIT_INDEX_FILE`**, `read-tree HEAD` + `add -A` +
-  `write-tree` + `commit-tree` + `update-ref refs/baton/<cpId>` — captures
+  `write-tree` + `commit-tree` + `update-ref refs/memento/<cpId>` — captures
   uncommitted+untracked WITHOUT touching the user's index or HEAD.
 - **Claude transcript path encoding:** `~/.claude/projects/` + cwd with
   `[^a-zA-Z0-9-]` → `-` (verified against a real local project dir name).
@@ -106,7 +106,7 @@ pluggable interface for later).
 
 ## Workspace facts
 
-- Repo: `/Users/samjunior/Desktop/HARNESS_ENGINEERING/baton.ai` (this repo)
+- Repo: `/Users/samjunior/Desktop/HARNESS_ENGINEERING/memento.ai` (this repo)
 - Sibling reference impl. patterns: `/Users/samjunior/Desktop/HARNESS_ENGINEERING/mini-flue-week-1-starter`
   (agent harness; its `packages/ai/src/tools/git-tools.ts`, `memory-provider.ts`
   show the house style: execFile-no-shell, additive mirrors, node:test).
@@ -126,9 +126,9 @@ performHandoff().
 - [x] **Antigravity adapter** — real-file validated (SQLite + schemaless
   protobuf walker; step_type map empirical; discovery via run_command Cwd).
   `--agent antigravity`. Legacy .pb conversations unsupported.
-- [x] **Codex MCP registration** — `baton install-hooks codex` appends
-  `[mcp_servers.baton]` to ~/.codex/config.toml (append-only, idempotent).
-- [x] **Live Continuity Bench harness** (`baton bench-live`) — fixture repo +
+- [x] **Codex MCP registration** — `memento install-hooks codex` appends
+  `[mcp_servers.memento]` to ~/.codex/config.toml (append-only, idempotent).
+- [x] **Live Continuity Bench harness** (`memento bench-live`) — fixture repo +
   half-finished task; REAL receiving agent gets the resume prompt on stdin;
   scored mechanically (objective restated / next step done / constraint
   honored / completed work not redone), with a `--baseline` cold-start arm.
@@ -139,7 +139,7 @@ performHandoff().
 - [x] **Codex Session Injection** — implemented `injectCodexSession` in `src/inject/codex.ts` to write rollout JSONL files and update SQLite database/index so session shows up in Codex recent list.
 - [x] **Active Antigravity JSONL Support** — implemented `loadAntigravityJsonlLedger` to parse active JSONL transcripts and updated discovery to scan brain directories for active session logs.
 - [x] **Antigravity Session Injection** — implemented `injectAntigravitySession` in `src/inject/antigravity.ts` to write brain logs, dummy `.pb` files, and update Antigravity IDE/hub global SQLite `state.vscdb` stores using a custom protobuf encoder so injected sessions show up in the Antigravity sidebar list.
-- [ ] **Real-model live run — BLOCKED by environment, not by Baton:**
+- [ ] **Real-model live run — BLOCKED by environment, not by Memento:**
   1. The installed Claude Code build has a `-p`-mode bug: any multi-turn
      tool flow dies with API 400 "tool_use ids must be unique".
      Repro: `cd $(mktemp -d) && echo "Create t.txt containing: hi" | claude -p --permission-mode acceptEdits`
@@ -149,15 +149,15 @@ performHandoff().
   2. Codex account usage limit was exhausted at the time
      (`codex exec` itself works — note the binary on PATH is broken; use
      `/Applications/Codex.app/Contents/Resources/codex exec --skip-git-repo-check -`).
-     Retry: `baton bench-live --exec "/Applications/Codex.app/Contents/Resources/codex exec --skip-git-repo-check -" --baseline`
+     Retry: `memento bench-live --exec "/Applications/Codex.app/Contents/Resources/codex exec --skip-git-repo-check -" --baseline`
      — this is also the perfect demo: a CODEX agent resuming a task via a
-     Baton packet.
+     Memento packet.
 
-- [x] **Claude Code session injection** — `baton inject claude-code` writes a
+- [x] **Claude Code session injection** — `memento inject claude-code` writes a
   synthetic session JSONL to `~/.claude/projects/<workspace>/` so the
   continuation appears in Claude Code's Recent sessions list.
   Implemented in `src/inject/claude-code.ts`. All three targets now unified
-  under `baton inject codex|antigravity|claude-code`.
+  under `memento inject codex|antigravity|claude-code`.
 - [x] **npm publish ready** — `publishConfig: {access: "public"}`,
   `keywords`, `repository` field added. `npm publish` will push to the
   public registry.
@@ -169,11 +169,11 @@ performHandoff().
    progress above — Claude -p bug + Codex usage limit); publish the
    packet-vs-baseline delta in README.
 2. **npm publish** — `npm publish` from the repo root once the GitHub repo
-   is public. Users can then `npm install -g baton`.
+   is public. Users can then `npm install -g memento`.
 3. **Validate the Gemini adapter** against a real `~/.gemini` checkpoint
    (none on this machine — diff against the fixture in gemini.test.ts).
-4. Dogfood: `baton install-hooks claude-code` in active workspaces. NOTE:
-   Antigravity's terminal doesn't load nvm — `command not found: baton`;
+4. Dogfood: `memento install-hooks claude-code` in active workspaces. NOTE:
+   Antigravity's terminal doesn't load nvm — `command not found: memento`;
    add PATH setup instructions for Antigravity users.
 5. Keep this file updated at every commit. Run `pnpm typecheck && pnpm test`
    before committing. Commits: author Samwel Charles only, no AI trailers.
@@ -186,7 +186,7 @@ performHandoff().
   `read-tree`, omit `-p` from `commit-tree`.
 - zod v4 `.optional()` + TS `strict`: build packet objects with conditional
   spreads, not `undefined` assignments.
-- `.baton/` must stay EXCLUDED from dirty-state capture (git.ts uses
-  `:(exclude).baton` pathspecs) — found by dogfooding: writing the handoff
+- `.memento/` must stay EXCLUDED from dirty-state capture (git.ts uses
+  `:(exclude).memento` pathspecs) — found by dogfooding: writing the handoff
   dirtied the tree and made every verify report drift. Don't regress this.
-- `.baton/` is gitignored in THIS repo (test artifacts); end users choose.
+- `.memento/` is gitignored in THIS repo (test artifacts); end users choose.

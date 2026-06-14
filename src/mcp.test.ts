@@ -13,13 +13,13 @@ interface TextResult {
     isError?: boolean;
 }
 
-describe("baton MCP server", () => {
+describe("memento MCP server", () => {
     let repo: string;
     let transcript: string;
     let client: Client;
 
     before(async () => {
-        repo = mkdtempSync(join(tmpdir(), "baton-mcp-"));
+        repo = mkdtempSync(join(tmpdir(), "memento-mcp-"));
         execFileSync("git", ["-C", repo, "init", "-q"]);
         execFileSync("git", ["-C", repo, "config", "user.email", "t@e.com"]);
         execFileSync("git", ["-C", repo, "config", "user.name", "T"]);
@@ -46,17 +46,17 @@ describe("baton MCP server", () => {
         rmSync(repo, {recursive: true, force: true});
     });
 
-    it("lists the four continuity tools", async () => {
+    it("lists the continuity tools", async () => {
         const {tools} = await client.listTools();
         assert.deepEqual(
             tools.map((tool) => tool.name).sort(),
-            ["baton_handoff", "baton_resume", "baton_status", "baton_verify"],
+            ["memento_handoff", "memento_restore", "memento_resume", "memento_status", "memento_verify"],
         );
     });
 
-    it("baton_resume errors helpfully before any packet exists", async () => {
+    it("memento_resume errors helpfully before any packet exists", async () => {
         const result = await client.callTool({
-            name: "baton_resume",
+            name: "memento_resume",
             arguments: {workspace: repo},
         }) as TextResult;
 
@@ -64,9 +64,9 @@ describe("baton MCP server", () => {
         assert.match(result.content[0]?.text ?? "", /No packet found/);
     });
 
-    it("baton_handoff compiles a packet, then resume/verify/status work", async () => {
+    it("memento_handoff compiles a packet, then resume/verify/status work", async () => {
         const handoff = await client.callTool({
-            name: "baton_handoff",
+            name: "memento_handoff",
             arguments: {workspace: repo, transcript, reason: "team_handoff"},
         }) as TextResult;
 
@@ -74,7 +74,7 @@ describe("baton MCP server", () => {
         assert.match(handoff.content[0]?.text ?? "", /Sealed packet cp_/);
 
         const resume = await client.callTool({
-            name: "baton_resume",
+            name: "memento_resume",
             arguments: {workspace: repo},
         }) as TextResult;
         assert.notEqual(resume.isError, true);
@@ -82,24 +82,24 @@ describe("baton MCP server", () => {
         assert.match(resume.content[0]?.text ?? "", /Refactor main\.ts/);
 
         const verify = await client.callTool({
-            name: "baton_verify",
+            name: "memento_verify",
             arguments: {workspace: repo},
         }) as TextResult;
         assert.notEqual(verify.isError, true);
         assert.match(verify.content[0]?.text ?? "", /safe to continue/);
 
         const status = await client.callTool({
-            name: "baton_status",
+            name: "memento_status",
             arguments: {workspace: repo},
         }) as TextResult;
         assert.match(status.content[0]?.text ?? "", /seal\s+verified/);
     });
 
-    it("baton_verify flags drift with isError", async () => {
+    it("memento_verify flags drift with isError", async () => {
         writeFileSync(join(repo, "drift.txt"), "surprise\n");
 
         const verify = await client.callTool({
-            name: "baton_verify",
+            name: "memento_verify",
             arguments: {workspace: repo},
         }) as TextResult;
 

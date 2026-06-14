@@ -225,7 +225,7 @@ export function injectAntigravitySession(
     const localCwd = resolve(workspaceDir);
     const workspaceUri = `file://${localCwd}`;
     const workspacePath = `file://${localCwd}`;
-    const title = `Baton Handoff: ${packet.task.title || "Resumed Task"}`;
+    const title = `Memento Handoff: ${packet.task.title || "Resumed Task"}`;
 
     let gitInfo: { slug: string; remote: string; branch: string } | undefined;
     if (packet.workspace.git) {

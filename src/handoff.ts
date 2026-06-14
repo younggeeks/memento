@@ -11,7 +11,7 @@ import type {Packet} from "./packet.js";
 
 /**
  * The one handoff path. CLI `compile`, the Claude hook, and the MCP
- * `baton_handoff` tool all run through here, so every entry point gets
+ * `memento_handoff` tool all run through here, so every entry point gets
  * identical behavior: adapter dispatch, session discovery, chain
  * continuation, compilation, and artifact writing.
  */

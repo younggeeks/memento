@@ -10,7 +10,7 @@ export function isInjectTarget(value: string): value is InjectTarget {
 
 /**
  * Write the packet as a native session for the target agent. Shared by the
- * `inject` and `handoff` CLI commands and the `baton_handoff` MCP tool, so the
+ * `inject` and `handoff` CLI commands and the `memento_handoff` MCP tool, so the
  * per-agent logic lives in exactly one place. Returns human-readable summary
  * lines; the caller decides how to surface them.
  */

@@ -10,7 +10,7 @@ export function renderMarkdown(packet: Packet): string {
     const p = packet.packet;
     const lines: string[] = [];
 
-    lines.push(`# Baton Handoff — ${packet.task.title}`);
+    lines.push(`# Memento Handoff — ${packet.task.title}`);
     lines.push("");
     lines.push(`> Continuation Packet \`${p.id}\` · task \`${p.taskId}\` · seq ${p.seq}${p.parent ? ` · parent \`${p.parent}\`` : ""}`);
     lines.push(`> From **${p.from.peer}** (${p.from.agent}${p.from.model ? `, ${p.from.model}` : ""}${p.from.human ? `, operator ${p.from.human}` : ""}) · reason: **${p.reason}** · ${p.createdAt}`);
@@ -135,7 +135,7 @@ export function renderMarkdown(packet: Packet): string {
     return lines.join("\n");
 }
 
-/** One-screen packet summary (CLI `status` and MCP `baton_status`). */
+/** One-screen packet summary (CLI `status` and MCP `memento_status`). */
 export function renderStatus(packet: Packet, sealVerified: boolean): string {
     const p = packet.packet;
 

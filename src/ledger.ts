@@ -59,9 +59,9 @@ export function truncate(text: string, max: number): string {
     return collapsed.length <= max ? collapsed : `${collapsed.slice(0, max - 1)}…`;
 }
 
-export function cleanBatonTemplate(content: string): string {
+export function cleanMementoTemplate(content: string): string {
     const trimmed = content.trim();
-    if (!trimmed.includes("You are continuing a task another agent started") && !trimmed.includes("# Baton Handoff")) {
+    if (!trimmed.includes("You are continuing a task another agent started") && !trimmed.includes("# Memento Handoff")) {
         return content;
     }
 
@@ -89,7 +89,7 @@ export function cleanUserMessage(content: string): string {
     text = text.replace(/<EPHEMERAL_MESSAGE>[\s\S]*?<\/EPHEMERAL_MESSAGE>/gi, "");
     text = text.trim();
 
-    return cleanBatonTemplate(text);
+    return cleanMementoTemplate(text);
 }
 
 

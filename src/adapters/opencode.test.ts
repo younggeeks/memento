@@ -28,7 +28,7 @@ function message(dir: string, id: string, role: string, created: number, parts: 
 }
 
 before(() => {
-    home = mkdtempSync(join(tmpdir(), "baton-opencode-"));
+    home = mkdtempSync(join(tmpdir(), "memento-opencode-"));
     storage = join(home, ".local", "share", "opencode", "storage");
     sessionDir = join(storage, "message", "ses_abc");
     mkdirSync(sessionDir, {recursive: true});

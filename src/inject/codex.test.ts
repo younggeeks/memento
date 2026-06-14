@@ -8,7 +8,7 @@ import type {Packet} from "../packet.js";
 import {createRequire} from "node:module";
 
 const dummyPacket: Packet = {
-    baton: "1.0",
+    memento: "1.0",
     packet: {
         id: "cp_test",
         taskId: "task_test",
@@ -48,7 +48,7 @@ describe("Codex Session Injection", () => {
     let mockHome: string;
 
     before(() => {
-        mockHome = mkdtempSync(join(tmpdir(), "baton-inject-"));
+        mockHome = mkdtempSync(join(tmpdir(), "memento-inject-"));
         
         // Initialize mock SQLite database
         const codexDir = join(mockHome, ".codex");
@@ -136,13 +136,13 @@ describe("Codex Session Injection", () => {
 
         assert.equal(rows.length, 1);
         assert.equal(rows[0].rollout_path, result.rolloutPath);
-        assert.equal(rows[0].title, "Baton Handoff: Test Task Title");
+        assert.equal(rows[0].title, "Memento Handoff: Test Task Title");
 
         // Verify session index
         const indexContent = readFileSync(join(mockHome, ".codex", "session_index.jsonl"), "utf8").trim();
         const indexData = JSON.parse(indexContent);
         assert.equal(indexData.id, result.sessionId);
-        assert.equal(indexData.thread_name, "Baton Handoff: Test Task Title");
+        assert.equal(indexData.thread_name, "Memento Handoff: Test Task Title");
     });
 
     it("translates ledger events (user messages, tool calls, and outcomes) to Codex formats", () => {

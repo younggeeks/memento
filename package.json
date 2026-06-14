@@ -1,12 +1,12 @@
 {
-  "name": "@samjurnio_/baton",
-  "version": "0.1.4",
+  "name": "@samjurnio_/memento",
+  "version": "0.2.0",
   "description": "Cross-agent session continuity: hand off in-progress coding tasks between Claude Code, Codex, Gemini CLI, Pi and others.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "Samwel Charles <hi@samjunior.dev>",
   "bin": {
-    "baton": "dist/cli.js"
+    "memento": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -24,7 +24,7 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "schema": "tsx src/cli.ts schema > schemas/packet.v1.schema.json",
     "pack:dry": "npm pack --dry-run",
-    "smoke:pack": "mkdir -p /tmp/baton-pack-smoke && pnpm pack --pack-destination /tmp/baton-pack-smoke && npm exec --yes --package /tmp/baton-pack-smoke/samjurnio_-baton-$(node -p \"require('./package.json').version\").tgz -- baton version",
+    "smoke:pack": "mkdir -p /tmp/memento-pack-smoke && pnpm pack --pack-destination /tmp/memento-pack-smoke && npm exec --yes --package /tmp/memento-pack-smoke/samjurnio_-memento-$(node -p \"require('./package.json').version\").tgz -- memento version",
     "prepack": "pnpm build && pnpm schema",
     "prepublishOnly": "pnpm typecheck && pnpm test"
   },
@@ -42,11 +42,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/younggeeks/baton.git"
+    "url": "git+https://github.com/younggeeks/memento.git"
   },
-  "homepage": "https://github.com/younggeeks/baton#readme",
+  "homepage": "https://github.com/younggeeks/memento#readme",
   "bugs": {
-    "url": "https://github.com/younggeeks/baton/issues"
+    "url": "https://github.com/younggeeks/memento/issues"
   },
   "keywords": [
     "ai",

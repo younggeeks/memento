@@ -29,7 +29,7 @@ export interface CompilePacketOptions {
     seq?: number;
     scope?: Packet["packet"]["scope"];
     summarizer?: Summarizer;
-    /** Skip the refs/baton/* snapshot (e.g. read-only checkouts). */
+    /** Skip the refs/memento/* snapshot (e.g. read-only checkouts). */
     noSnapshot?: boolean;
     now?: () => Date;
 }
@@ -79,7 +79,7 @@ export async function compilePacket(options: CompilePacketOptions): Promise<Pack
     const title = truncate(r.objective.split(/[.!?\n]/)[0] ?? r.objective, 80);
 
     const packet: Packet = {
-        baton: "1.0",
+        memento: "1.0",
         packet: {
             id: packetId,
             taskId: options.taskId ?? newTaskId(),

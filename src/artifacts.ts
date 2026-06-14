@@ -8,9 +8,9 @@ export interface WrittenArtifacts {
     markdownPath: string;
 }
 
-/** Write the canonical packet + markdown twin under <workspace>/.baton/. */
+/** Write the canonical packet + markdown twin under <workspace>/.memento/. */
 export function writePacketArtifacts(workspaceDir: string, packet: Packet): WrittenArtifacts {
-    const dir = join(workspaceDir, ".baton");
+    const dir = join(workspaceDir, ".memento");
     mkdirSync(dir, {recursive: true});
 
     const jsonPath = join(dir, "handoff.json");
@@ -28,7 +28,7 @@ export function writePacketArtifacts(workspaceDir: string, packet: Packet): Writ
  * is about to resume from it, not silently ignored).
  */
 export function loadPacket(workspaceDir: string): Packet | undefined {
-    const path = join(workspaceDir, ".baton", "handoff.json");
+    const path = join(workspaceDir, ".memento", "handoff.json");
 
     if (!existsSync(path)) {
         return undefined;
@@ -50,7 +50,7 @@ export interface ChainLink {
  * prior packet starts a fresh chain rather than failing the compile.
  */
 export function chainFromPrior(workspaceDir: string): ChainLink | undefined {
-    const path = join(workspaceDir, ".baton", "handoff.json");
+    const path = join(workspaceDir, ".memento", "handoff.json");
 
     if (!existsSync(path)) {
         return undefined;

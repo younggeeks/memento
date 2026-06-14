@@ -9,7 +9,7 @@ import type {PacketGitState} from "./packet.js";
 /**
  * Git is the file-state transport (spec §3.2). All commands run through
  * execFile with argv arrays — no shell, no injection surface. Snapshots are
- * written to refs/baton/* via a TEMPORARY index so the user's real index,
+ * written to refs/memento/* via a TEMPORARY index so the user's real index,
  * HEAD, and working tree are never touched.
  */
 
@@ -37,7 +37,7 @@ async function tryGit(dir: string, args: string[]): Promise<string | null> {
 }
 
 export interface CaptureGitStateOptions {
-    /** Create a refs/baton/<packetId> snapshot of the full tree. Default true. */
+    /** Create a refs/memento/<packetId> snapshot of the full tree. Default true. */
     snapshotPacketId?: string;
 }
 
@@ -59,15 +59,15 @@ export async function captureGitState(
     const branch = (await tryGit(dir, ["rev-parse", "--abbrev-ref", "HEAD"]))?.trim() ?? null;
     const headSha = (await tryGit(dir, ["rev-parse", "--short", "HEAD"]))?.trim() ?? null;
 
-    // .baton/ is excluded from dirty-state capture: writing the handoff
+    // .memento/ is excluded from dirty-state capture: writing the handoff
     // artifacts must not make every subsequent verify report drift.
-    const rawPorcelain = (await tryGit(dir, ["status", "--porcelain=v1", "--", ":(exclude).baton"])) ?? "";
+    const rawPorcelain = (await tryGit(dir, ["status", "--porcelain=v1", "--", ":(exclude).memento"])) ?? "";
     const porcelain = rawPorcelain
         .split("\n")
-        .filter((line) => line.trim().length > 0 && !line.slice(3).trim().startsWith(".baton"))
+        .filter((line) => line.trim().length > 0 && !line.slice(3).trim().startsWith(".memento"))
         .join("\n");
     const diff = headSha
-        ? ((await tryGit(dir, ["diff", "HEAD", "--no-color", "--", ":(exclude).baton"])) ?? "")
+        ? ((await tryGit(dir, ["diff", "HEAD", "--no-color", "--", ":(exclude).memento"])) ?? "")
         : "";
     const dirtyDigest = digestDirtyState(porcelain, diff);
 
@@ -109,7 +109,7 @@ function describePorcelainCode(code: string): string {
 
 /**
  * Snapshot the FULL working tree (incl. uncommitted and untracked files) into
- * a shadow commit at refs/baton/<packetId>. Uses GIT_INDEX_FILE so the user's
+ * a shadow commit at refs/memento/<packetId>. Uses GIT_INDEX_FILE so the user's
  * staging area is untouched. Returns the ref name, or null on failure —
  * snapshot failure must never block packet compilation.
  */
@@ -118,7 +118,7 @@ export async function snapshotWorkspace(
     packetId: string,
     headSha: string | null,
 ): Promise<string | null> {
-    const tmpIndex = join(tmpdir(), `baton-index-${randomBytes(6).toString("hex")}`);
+    const tmpIndex = join(tmpdir(), `memento-index-${randomBytes(6).toString("hex")}`);
     const env = {...process.env, GIT_INDEX_FILE: tmpIndex};
 
     try {
@@ -129,14 +129,14 @@ export async function snapshotWorkspace(
         await git(dir, ["add", "-A", "."], env);
         const treeSha = (await git(dir, ["write-tree"], env)).trim();
 
-        const commitArgs = ["commit-tree", treeSha, "-m", `baton snapshot ${packetId}`];
+        const commitArgs = ["commit-tree", treeSha, "-m", `memento snapshot ${packetId}`];
 
         if (headSha) {
             commitArgs.push("-p", "HEAD");
         }
 
         const commitSha = (await git(dir, commitArgs, env)).trim();
-        const ref = `refs/baton/${packetId}`;
+        const ref = `refs/memento/${packetId}`;
         await git(dir, ["update-ref", ref, commitSha]);
 
         return ref;
@@ -187,4 +187,42 @@ export async function verifyWorkspace(
     }
 
     return {clean: drift.length === 0, drift};
+}
+
+/** True if `ref` resolves in this repo (snapshots live only where captured). */
+export async function snapshotRefExists(dir: string, ref: string): Promise<boolean> {
+    return (await tryGit(dir, ["rev-parse", "--verify", "--quiet", ref])) !== null;
+}
+
+export interface RestoreReport {
+    /** Paths written into the working tree from the snapshot. */
+    files: string[];
+}
+
+/**
+ * Materialize a packet's working-tree snapshot (refs/memento/<id>) back into
+ * `dir` — the receiving agent gets the prior agent's actual uncommitted AND
+ * untracked files, not just a description of them. This is what makes a memento
+ * carry executable state rather than notes.
+ *
+ * Uses a TEMPORARY index + checkout-index so the real index and HEAD are never
+ * touched. Existing files are overwritten (-f); files absent from the snapshot
+ * are left in place (non-deleting by design — restore is additive, never
+ * destructive to work the snapshot didn't know about).
+ */
+export async function restoreWorkspace(dir: string, snapshotRef: string): Promise<RestoreReport> {
+    const tmpIndex = join(tmpdir(), `memento-restore-${randomBytes(6).toString("hex")}`);
+    const env = {...process.env, GIT_INDEX_FILE: tmpIndex};
+
+    try {
+        await git(dir, ["read-tree", snapshotRef], env);
+        const files = (await git(dir, ["ls-files"], env))
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean);
+        await git(dir, ["checkout-index", "-a", "-f"], env);
+        return {files};
+    } finally {
+        rmSync(tmpIndex, {force: true});
+    }
 }

@@ -6,7 +6,7 @@ import {truncate, cleanUserMessage} from "../ledger.js";
 
 /**
  * Claude Code adapter: normalizes a transcript JSONL
- * (~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl) into a Baton ledger.
+ * (~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl) into a Memento ledger.
  *
  * The transcript event-type enum is OPEN — Anthropic adds line types across
  * versions — so this parser is deliberately lenient: unknown line types and

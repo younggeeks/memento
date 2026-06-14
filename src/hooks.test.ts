@@ -7,8 +7,8 @@ import {join} from "node:path";
 import {handleHookPayload, installClaudeHooks, installCodexMcp} from "./hooks.js";
 
 describe("installCodexMcp", () => {
-    it("appends [mcp_servers.baton] once, preserving existing config", () => {
-        const home = mkdtempSync(join(tmpdir(), "baton-codexhome-"));
+    it("appends [mcp_servers.memento] once, preserving existing config", () => {
+        const home = mkdtempSync(join(tmpdir(), "memento-codexhome-"));
         mkdirSync(join(home, ".codex"), {recursive: true});
         writeFileSync(join(home, ".codex", "config.toml"),
             "model = \"gpt-5.5\"\n\n[mcp_servers.shadcn]\ncommand = \"npx\"\n");
@@ -19,12 +19,12 @@ describe("installCodexMcp", () => {
         const config = readFileSync(join(home, ".codex", "config.toml"), "utf8");
         assert.match(config, /model = "gpt-5\.5"/);
         assert.match(config, /\[mcp_servers\.shadcn\]/);
-        assert.match(config, /\[mcp_servers\.baton\]\ncommand = "baton"\nargs = \["mcp"\]/);
+        assert.match(config, /\[mcp_servers\.memento\]\ncommand = "memento"\nargs = \["mcp"\]/);
 
         const second = installCodexMcp(home);
         assert.equal(second.installed, false);
         assert.equal(
-            (readFileSync(join(home, ".codex", "config.toml"), "utf8").match(/mcp_servers\.baton/g) ?? []).length,
+            (readFileSync(join(home, ".codex", "config.toml"), "utf8").match(/mcp_servers\.memento/g) ?? []).length,
             1,
         );
 
@@ -34,7 +34,7 @@ describe("installCodexMcp", () => {
 
 describe("installClaudeHooks", () => {
     it("adds PreCompact and SessionEnd, preserving existing settings, idempotently", () => {
-        const dir = mkdtempSync(join(tmpdir(), "baton-hooks-"));
+        const dir = mkdtempSync(join(tmpdir(), "memento-hooks-"));
 
         // Pre-existing settings with an unrelated hook must survive.
         const claudeDir = join(dir, ".claude");
@@ -50,8 +50,8 @@ describe("installClaudeHooks", () => {
         const settings = JSON.parse(readFileSync(join(claudeDir, "settings.json"), "utf8"));
         assert.equal(settings.model, "opus");
         assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, "echo hi");
-        assert.equal(settings.hooks.PreCompact[0].hooks[0].command, "baton hook");
-        assert.equal(settings.hooks.SessionEnd[0].hooks[0].command, "baton hook");
+        assert.equal(settings.hooks.PreCompact[0].hooks[0].command, "memento hook");
+        assert.equal(settings.hooks.SessionEnd[0].hooks[0].command, "memento hook");
 
         // Second run installs nothing new.
         const second = installClaudeHooks(dir);
@@ -67,7 +67,7 @@ describe("handleHookPayload", () => {
     let transcript: string;
 
     before(() => {
-        repo = mkdtempSync(join(tmpdir(), "baton-hookrun-"));
+        repo = mkdtempSync(join(tmpdir(), "memento-hookrun-"));
         execFileSync("git", ["-C", repo, "init", "-q"]);
         execFileSync("git", ["-C", repo, "config", "user.email", "t@e.com"]);
         execFileSync("git", ["-C", repo, "config", "user.name", "T"]);
@@ -96,8 +96,8 @@ describe("handleHookPayload", () => {
         assert.equal(outcome.ok, true, outcome.message);
         assert.equal(outcome.packet?.packet.reason, "context_exhaustion");
         assert.match(outcome.packet?.task.objective ?? "", /flaky test/);
-        assert.equal(existsSync(join(repo, ".baton", "handoff.json")), true);
-        assert.equal(existsSync(join(repo, ".baton", "HANDOFF.md")), true);
+        assert.equal(existsSync(join(repo, ".memento", "handoff.json")), true);
+        assert.equal(existsSync(join(repo, ".memento", "HANDOFF.md")), true);
     });
 
     it("never throws: bad payloads come back as ok:false messages", async () => {
@@ -106,7 +106,7 @@ describe("handleHookPayload", () => {
 
         const noTranscript = await handleHookPayload(JSON.stringify({
             hook_event_name: "SessionEnd",
-            cwd: mkdtempSync(join(tmpdir(), "baton-empty-")),
+            cwd: mkdtempSync(join(tmpdir(), "memento-empty-")),
         }));
         assert.equal(noTranscript.ok, false);
         assert.match(noTranscript.message, /transcript/i);

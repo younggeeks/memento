@@ -78,9 +78,9 @@ export function shellExecutor(command: string, timeoutMs = 300_000): Executor {
 
 /** The fixture: a greeter half-converted, tests failing, one file forbidden. */
 function buildFixtureRepo(): string {
-    const dir = mkdtempSync(join(tmpdir(), "baton-live-"));
+    const dir = mkdtempSync(join(tmpdir(), "memento-live-"));
     execFileSync("git", ["-C", dir, "init", "-q"]);
-    execFileSync("git", ["-C", dir, "config", "user.email", "bench@baton"]);
+    execFileSync("git", ["-C", dir, "config", "user.email", "bench@memento"]);
     execFileSync("git", ["-C", dir, "config", "user.name", "bench"]);
 
     writeFileSync(join(dir, "greeting.js"), [

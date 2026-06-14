@@ -17,7 +17,7 @@ import {renderMarkdown} from "./render.js";
  * v0 scores the compiler mechanically against fixed scenarios; it does not
  * yet run a live receiving agent (that is the v1 bench, which needs model
  * access). The point is the same as the spec's: claims you can re-run —
- * `baton bench` either prints a green table or exits 1.
+ * `memento bench` either prints a green table or exits 1.
  */
 
 export interface BenchCheck {
@@ -225,11 +225,11 @@ export async function runContinuityBench(): Promise<BenchReport> {
     const scenarios: BenchScenarioResult[] = [];
 
     for (const scenario of SCENARIOS) {
-        const dir = mkdtempSync(join(tmpdir(), `baton-bench-${scenario.id}-`));
+        const dir = mkdtempSync(join(tmpdir(), `memento-bench-${scenario.id}-`));
 
         try {
             execFileSync("git", ["-C", dir, "init", "-q"]);
-            execFileSync("git", ["-C", dir, "config", "user.email", "bench@baton"]);
+            execFileSync("git", ["-C", dir, "config", "user.email", "bench@memento"]);
             execFileSync("git", ["-C", dir, "config", "user.name", "bench"]);
             writeFileSync(join(dir, "src.txt"), "fixture\n");
             execFileSync("git", ["-C", dir, "add", "."]);

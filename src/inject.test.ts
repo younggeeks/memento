@@ -13,7 +13,7 @@ import {sealPacket} from "./packet.js";
 
 function makePacket(): Packet {
     return sealPacket({
-        baton: "1.0",
+        memento: "1.0",
         packet: {
             id: "cp_TEST00001",
             taskId: "task_TEST00001",
@@ -54,7 +54,7 @@ describe("injectClaudeCode", () => {
     let workspace: string;
 
     before(() => {
-        tmpHome = join(tmpdir(), `baton-inject-cc-test-${Date.now()}`);
+        tmpHome = join(tmpdir(), `memento-inject-cc-test-${Date.now()}`);
         workspace = join(tmpHome, "my-project");
         mkdirSync(workspace, {recursive: true});
     });
@@ -101,7 +101,7 @@ describe("injectSession dispatcher (claude-code)", () => {
     let workspace: string;
 
     before(() => {
-        tmpHome = join(tmpdir(), `baton-inject-disp-${Date.now()}`);
+        tmpHome = join(tmpdir(), `memento-inject-disp-${Date.now()}`);
         workspace = join(tmpHome, "ws");
         mkdirSync(workspace, {recursive: true});
     });
@@ -127,7 +127,7 @@ describe("injectFromWorkspace", () => {
     let workspace: string;
 
     before(() => {
-        tmpHome = join(tmpdir(), `baton-inject-ws-${Date.now()}`);
+        tmpHome = join(tmpdir(), `memento-inject-ws-${Date.now()}`);
         workspace = join(tmpHome, "testws");
         mkdirSync(workspace, {recursive: true});
     });
@@ -142,9 +142,9 @@ describe("injectFromWorkspace", () => {
 
     it("writes the session file when a packet exists", () => {
         const packet = makePacket();
-        const batonDir = join(workspace, ".baton");
-        mkdirSync(batonDir, {recursive: true});
-        writeFileSync(join(batonDir, "handoff.json"), JSON.stringify(packet), "utf8");
+        const mementoDir = join(workspace, ".memento");
+        mkdirSync(mementoDir, {recursive: true});
+        writeFileSync(join(mementoDir, "handoff.json"), JSON.stringify(packet), "utf8");
 
         const result = injectFromWorkspace(workspace, "claude-code", tmpHome);
         assert.ok(existsSync(result.sessionFile));

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
-    "baton": {
+    "memento": {
       "type": "string",
       "const": "1.0"
     },
@@ -493,7 +493,7 @@
     }
   },
   "required": [
-    "baton",
+    "memento",
     "packet",
     "task",
     "plan",

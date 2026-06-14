@@ -2,7 +2,7 @@
 import {createRequire} from "node:module";
 import {resolve} from "node:path";
 import {loadPacket} from "./artifacts.js";
-import {verifyWorkspace} from "./git.js";
+import {captureGitState, restoreWorkspace, snapshotRefExists, verifyWorkspace} from "./git.js";
 import {AGENTS, performHandoff, REASONS} from "./handoff.js";
 import {handleHookPayload, installClaudeHooks, readStdin} from "./hooks.js";
 import {runMcpServer} from "./mcp.js";
@@ -10,69 +10,74 @@ import {packetJsonSchema, verifySeal, type Packet} from "./packet.js";
 import {renderResumePrompt, renderStatus} from "./render.js";
 import {INJECT_TARGETS, injectPacket, isInjectTarget} from "./inject/dispatch.js";
 
-const HELP = `baton — cross-agent session continuity
+const HELP = `memento — cross-agent session continuity
 
 Usage:
-  baton compile [--agent claude-code|codex|gemini-cli|antigravity|pi|opencode]
+  memento compile [--agent claude-code|codex|gemini-cli|antigravity|pi|opencode]
                 [--transcript <path>] [--workspace <dir>] [--reason <reason>]
                 [--task <taskId>] [--no-snapshot]
       Compile a Continuation Packet from an agent session and write it to
-      <workspace>/.baton/handoff.json + HANDOFF.md.
+      <workspace>/.memento/handoff.json + HANDOFF.md.
       --reason: context_exhaustion | operator_switch | session_end |
       scheduled | team_handoff  (default: operator_switch)
 
-  baton inject codex|antigravity|claude-code [--workspace <dir>]
+  memento inject codex|antigravity|claude-code [--workspace <dir>]
       Write the compiled packet as a native session in the target agent's
       sessions directory so it appears in their Recent list — no paste step.
         codex        → ~/.codex/sessions/<date>/rollout-*.jsonl  + SQLite index
         antigravity  → brain logs + SQLite
         claude-code  → ~/.claude/projects/<workspace>/<uuid>.jsonl
 
-  baton handoff <from> <to> [--workspace <dir>] [--reason <reason>]
+  memento handoff <from> <to> [--workspace <dir>] [--reason <reason>]
       One shot: compile the latest <from> session and inject it as a native
-      <to> session — the whole point of baton.
+      <to> session — the whole point of memento.
         <from>: claude-code | codex | gemini-cli | antigravity | pi | opencode
         <to>:   codex | claude-code | antigravity
-      e.g.  baton handoff codex claude-code
+      e.g.  memento handoff codex claude-code
 
-  baton resume [--workspace <dir>]
+  memento resume [--workspace <dir>]
       Print the resume prompt for pasting into any agent:
-      codex exec "$(baton resume)"
+      codex exec "$(memento resume)"
 
-  baton verify [--workspace <dir>]
+  memento verify [--workspace <dir>]
       Compare the live workspace against the packet's recorded git state.
       Exit 0 when clean, 1 on drift.
 
-  baton status [--workspace <dir>]
+  memento restore [--workspace <dir>] [--force]
+      Materialize the packet's working-tree snapshot into the workspace — the
+      prior agent's actual uncommitted + untracked files, not just a summary.
+      Refuses to overwrite diverging local edits unless --force.
+
+  memento status [--workspace <dir>]
       One-line packet summary.
 
-  baton schema
+  memento schema
       Print the Packet v1 JSON Schema.
 
-  baton install-hooks claude-code [--workspace <dir>] [--command <cmd>]
+  memento install-hooks claude-code [--workspace <dir>] [--command <cmd>]
       Add PreCompact + SessionEnd hooks to <workspace>/.claude/settings.json
       so a packet is compiled automatically at context pressure.
-      --command defaults to "baton hook" (requires baton on PATH).
+      --command defaults to "memento hook" (requires memento on PATH).
 
-  baton install-hooks codex
-      Register [mcp_servers.baton] in ~/.codex/config.toml so Codex calls
-      baton_resume / baton_handoff natively. Idempotent, append-only.
+  memento install-hooks codex
+      Register [mcp_servers.memento] in ~/.codex/config.toml so Codex calls
+      memento_resume / memento_handoff natively. Idempotent, append-only.
 
-  baton hook
+  memento hook
       Hook stdin entrypoint: reads the Claude Code hook payload and compiles
       a packet from the session's own transcript. Always exits 0.
 
-  baton mcp
-      Run Baton as an MCP server over stdio, exposing baton_handoff,
-      baton_resume, baton_verify, baton_status as native agent tools.
-      Register: claude mcp add baton -- baton mcp
+  memento mcp
+      Run Memento as an MCP server over stdio, exposing memento_handoff,
+      memento_resume, memento_verify, memento_status as native agent tools.
+      Register: claude mcp add memento -- memento mcp
 
-  baton bench [--json <path>]
+  memento bench [--json <path>]
       Continuity Bench: fixed scenarios scoring packet fidelity
       (objective survival, failure surfacing, in-flight state, redaction,
       chain integrity). Offline, reproducible. Exit 1 on any failed check.
 
-  baton bench-live [--exec "<cmd>"] [--baseline] [--json <path>]
+  memento bench-live [--exec "<cmd>"] [--baseline] [--json <path>]
       Live bench: a REAL receiving agent gets the resume prompt on stdin in
       a fixture repo; what it does is scored mechanically (next step done,
       constraint honored, completed work not redone). --baseline adds a
@@ -89,7 +94,7 @@ function readPacket(workspace: string): Packet {
     const packet = loadPacket(workspace);
 
     if (!packet) {
-        console.error(`No packet found in ${workspace}/.baton — run \`baton compile\` first.`);
+        console.error(`No packet found in ${workspace}/.memento — run \`memento compile\` first.`);
         process.exit(1);
     }
 
@@ -102,7 +107,7 @@ async function main(): Promise<void> {
 
     if (command === "version" || command === "--version" || command === "-v") {
         const pkg = createRequire(import.meta.url)("../package.json") as {version: string};
-        console.log(`baton ${pkg.version}`);
+        console.log(`memento ${pkg.version}`);
         return;
     }
 
@@ -142,7 +147,7 @@ async function main(): Promise<void> {
             const target = args.find((a) => !a.startsWith("--"));
 
             if (!target || !isInjectTarget(target)) {
-                console.error(`Usage: baton inject ${INJECT_TARGETS.join("|")} [--workspace <dir>]`);
+                console.error(`Usage: memento inject ${INJECT_TARGETS.join("|")} [--workspace <dir>]`);
                 process.exit(1);
             }
 
@@ -160,13 +165,13 @@ async function main(): Promise<void> {
 
         case "handoff": {
             // One shot: compile from <from>, inject into <to>. The whole point
-            // of baton — pass the live session straight to the next agent.
+            // of memento — pass the live session straight to the next agent.
             const positionals = args.filter((a) => !a.startsWith("--"));
             const from = positionals[0];
             const to = positionals[1];
 
             if (!from || !to || !(AGENTS as readonly string[]).includes(from) || !isInjectTarget(to)) {
-                console.error(`Usage: baton handoff <from> <to>    e.g. baton handoff codex claude-code`);
+                console.error(`Usage: memento handoff <from> <to>    e.g. memento handoff codex claude-code`);
                 console.error(`  <from> (session to read): ${AGENTS.join(" | ")}`);
                 console.error(`  <to>   (native target):   ${INJECT_TARGETS.join(" | ")}`);
                 process.exit(1);
@@ -251,9 +256,9 @@ async function main(): Promise<void> {
                 const {installCodexMcp} = await import("./hooks.js");
                 const result = installCodexMcp();
                 console.log(result.installed
-                    ? `Registered [mcp_servers.baton] in ${result.configPath}`
+                    ? `Registered [mcp_servers.memento] in ${result.configPath}`
                     : `Already registered in ${result.configPath} — left as-is.`);
-                console.log(`Codex can now call baton_resume / baton_handoff / baton_verify / baton_status natively.`);
+                console.log(`Codex can now call memento_resume / memento_handoff / memento_verify / memento_status natively.`);
                 return;
             }
 
@@ -262,15 +267,15 @@ async function main(): Promise<void> {
                 process.exit(1);
             }
 
-            const command = flag(args, "--command") ?? "baton hook";
+            const command = flag(args, "--command") ?? "memento hook";
             const result = installClaudeHooks(workspace, command);
 
             console.log(`Updated ${result.settingsPath}`);
             result.installed.forEach((event) => console.log(`  + ${event} → ${command}`));
             result.skipped.forEach((event) => console.log(`  = ${event} (already installed, left as-is)`));
 
-            if (command === "baton hook") {
-                console.log(`\nNote: "baton" must be on PATH for hooks to fire (pnpm build && npm link).`);
+            if (command === "memento hook") {
+                console.log(`\nNote: "memento" must be on PATH for hooks to fire (pnpm build && npm link).`);
             }
             return;
         }
@@ -314,6 +319,54 @@ async function main(): Promise<void> {
             report.drift.forEach((line) => console.error(`  ${line}`));
             process.exit(1);
             // eslint-disable-next-line no-unreachable
+            return;
+        }
+
+        case "restore": {
+            const packet = readPacket(workspace);
+            const snapshotRef = packet.workspace.git?.snapshotRef;
+
+            if (!snapshotRef) {
+                console.error("Packet carries no working-tree snapshot — nothing to restore.");
+                process.exit(1);
+            }
+
+            if (!(await snapshotRefExists(workspace, snapshotRef))) {
+                console.error(`Snapshot ${snapshotRef} is not present in this repo.`);
+                console.error("Restore runs where the packet was captured; cross-machine restore needs a bundle.");
+                process.exit(1);
+            }
+
+            // Don't silently clobber the receiver's own uncommitted work: refuse
+            // when the live tree has edits that diverge from the packet, unless
+            // --force. A clean checkout (or one already matching the packet) is
+            // safe — that's the primary "bring the work here" case.
+            const force = args.includes("--force");
+
+            if (!force && packet.workspace.git) {
+                const current = await captureGitState(workspace);
+
+                if (current && current.dirty.length > 0) {
+                    const report = await verifyWorkspace(workspace, packet.workspace.git);
+
+                    if (!report.clean) {
+                        console.error("⚠ Workspace has uncommitted changes that diverge from the packet — restore would overwrite them.");
+                        report.drift.forEach((line) => console.error(`  ${line}`));
+                        console.error("Commit/stash your changes, or re-run with --force to overwrite.");
+                        process.exit(1);
+                    }
+                }
+            }
+
+            const result = await restoreWorkspace(workspace, snapshotRef);
+            console.log(`✓ Restored ${result.files.length} file(s) from ${snapshotRef} into ${workspace}.`);
+            result.files.slice(0, 12).forEach((file) => console.log(`  ${file}`));
+
+            if (result.files.length > 12) {
+                console.log(`  … and ${result.files.length - 12} more`);
+            }
+
+            console.log("\nThe prior agent's working tree (uncommitted + untracked included) is now in place.");
             return;
         }
 

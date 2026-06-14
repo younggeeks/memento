@@ -8,7 +8,7 @@ import type {Packet} from "./packet.js";
  * Claude Code lifecycle capture (spec §7.1/§7.2). Two pieces:
  *
  *  - installClaudeHooks: writes PreCompact + SessionEnd hooks into the
- *    workspace's .claude/settings.json, each invoking `baton hook`.
+ *    workspace's .claude/settings.json, each invoking `memento hook`.
  *    PreCompact is the flagship trigger — it fires at the exact moment of
  *    context pressure, which is when a continuation packet matters most.
  *
@@ -33,7 +33,7 @@ export interface InstallResult {
 
 export function installClaudeHooks(
     workspaceDir: string,
-    command = "baton hook",
+    command = "memento hook",
 ): InstallResult {
     const dir = join(workspaceDir, ".claude");
     const settingsPath = join(dir, "settings.json");
@@ -56,7 +56,7 @@ export function installClaudeHooks(
     for (const event of HOOK_EVENTS) {
         const entries = hooks[event] ?? [];
         const alreadyInstalled = entries.some((entry) =>
-            entry.hooks?.some((hook) => hook.command?.includes("baton")));
+            entry.hooks?.some((hook) => hook.command?.includes("memento")));
 
         if (alreadyInstalled) {
             skipped.push(event);
@@ -80,9 +80,9 @@ export interface CodexInstallResult {
 }
 
 /**
- * Register Baton as an MCP server in ~/.codex/config.toml so Codex can call
- * baton_resume/baton_handoff natively. TOML is appended textually (no parser
- * dependency): idempotent via a literal [mcp_servers.baton] check — the rest
+ * Register Memento as an MCP server in ~/.codex/config.toml so Codex can call
+ * memento_resume/memento_handoff natively. TOML is appended textually (no parser
+ * dependency): idempotent via a literal [mcp_servers.memento] check — the rest
  * of the user's config is never rewritten.
  */
 export function installCodexMcp(home: string = homedir()): CodexInstallResult {
@@ -92,15 +92,15 @@ export function installCodexMcp(home: string = homedir()): CodexInstallResult {
 
     const existing = existsSync(configPath) ? readFileSync(configPath, "utf8") : "";
 
-    if (existing.includes("[mcp_servers.baton]")) {
+    if (existing.includes("[mcp_servers.memento]")) {
         return {configPath, installed: false};
     }
 
     const block = [
         "",
-        "# Added by `baton install-hooks codex` — cross-agent session continuity.",
-        "[mcp_servers.baton]",
-        "command = \"baton\"",
+        "# Added by `memento install-hooks codex` — cross-agent session continuity.",
+        "[mcp_servers.memento]",
+        "command = \"memento\"",
         "args = [\"mcp\"]",
         "",
     ].join("\n");
@@ -145,14 +145,14 @@ export async function handleHookPayload(payloadJson: string): Promise<HookOutcom
 
         return {
             ok: true,
-            message: `baton hook: sealed ${result.packet.packet.id} (${reason}) → ${result.artifacts.markdownPath}`,
+            message: `memento hook: sealed ${result.packet.packet.id} (${reason}) → ${result.artifacts.markdownPath}`,
             packet: result.packet,
         };
     } catch (error) {
         // Hooks run inside someone's live session: degrade, never disrupt.
         return {
             ok: false,
-            message: `baton hook: ${error instanceof Error ? error.message : String(error)}`,
+            message: `memento hook: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
 }

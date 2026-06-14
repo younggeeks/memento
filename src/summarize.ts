@@ -10,7 +10,7 @@ import type {Packet} from "./packet.js";
  * The compiler's narrative half (spec §7.2): deterministic fields are
  * extracted, narrative fields are summarized. Summarizer is pluggable so an
  * LLM can write better prose later — Phase 0 ships a heuristic that needs no
- * network and no model, keeping `baton compile` fully offline.
+ * network and no model, keeping `memento compile` fully offline.
  */
 
 export interface Summary {
@@ -75,7 +75,7 @@ export class HeuristicSummarizer implements Summarizer {
             );
         }
 
-        next.push("Verify workspace state against the packet (baton verify) before editing anything.");
+        next.push("Verify workspace state against the packet (memento verify) before editing anything.");
 
         return {
             objective,

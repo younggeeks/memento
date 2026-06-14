@@ -172,7 +172,7 @@ describe("antigravity content cleaning", () => {
         assert.equal(cleanAntigravityContent(raw), "Raw message text");
     });
 
-    it("cleans Baton markdown resume prompt template", () => {
+    it("cleans Memento markdown resume prompt template", () => {
         const raw = `You are continuing a task another agent started. The handoff packet
 below is the authoritative state. Before doing anything else:
 
@@ -189,7 +189,7 @@ Migrate auth module from callbacks to async/await
         assert.equal(cleanAntigravityContent(raw), "Migrate auth module from callbacks to async/await");
     });
 
-    it("cleans Baton prose label continuation prompt template", () => {
+    it("cleans Memento prose label continuation prompt template", () => {
         const raw = `You are continuing a task another agent started. Here is the objective and immediate next steps:
 
 Objective:

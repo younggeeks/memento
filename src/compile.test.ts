@@ -63,7 +63,7 @@ describe("compilePacket end to end", () => {
     let repo: string;
 
     before(() => {
-        repo = mkdtempSync(join(tmpdir(), "baton-compile-"));
+        repo = mkdtempSync(join(tmpdir(), "memento-compile-"));
         execFileSync("git", ["-C", repo, "init", "-q"]);
         execFileSync("git", ["-C", repo, "config", "user.email", "t@e.com"]);
         execFileSync("git", ["-C", repo, "config", "user.name", "T"]);
@@ -107,7 +107,7 @@ describe("compilePacket end to end", () => {
         // Live git state, including the shadow snapshot of the dirty tree.
         assert.ok(packet.workspace.git);
         assert.equal(packet.workspace.git?.dirty[0]?.path, "file.ts");
-        assert.equal(packet.workspace.git?.snapshotRef, `refs/baton/${packet.packet.id}`);
+        assert.equal(packet.workspace.git?.snapshotRef, `refs/memento/${packet.packet.id}`);
 
         // lastRun reflects the most recent bash invocation.
         assert.equal(packet.workspace.lastRun?.cmd, "pnpm test");

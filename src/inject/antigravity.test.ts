@@ -72,7 +72,7 @@ function readFirstSummaryWrapper(encodedSummaries: Buffer): {summaryB64: string;
 }
 
 const dummyPacket: Packet = {
-    baton: "1.0",
+    memento: "1.0",
     packet: {
         id: "cp_test",
         taskId: "task_test",
@@ -112,7 +112,7 @@ describe("Antigravity Session Injection", () => {
     let mockHome: string;
 
     before(() => {
-        mockHome = mkdtempSync(join(tmpdir(), "baton-inject-agy-"));
+        mockHome = mkdtempSync(join(tmpdir(), "memento-inject-agy-"));
     });
 
     after(() => rmSync(mockHome, {recursive: true, force: true}));
@@ -259,6 +259,6 @@ describe("Antigravity Session Injection", () => {
 
         const wrapper = readFirstSummaryWrapper(decoded);
         assert.equal(wrapper.summaryLength, wrapper.summaryB64.length);
-        assert.ok(Buffer.from(wrapper.summaryB64, "base64").toString("utf8").includes("Baton Handoff: Test Task Title"));
+        assert.ok(Buffer.from(wrapper.summaryB64, "base64").toString("utf8").includes("Memento Handoff: Test Task Title"));
     });
 });

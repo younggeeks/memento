@@ -7,7 +7,7 @@ import type {Packet} from "../packet.js";
 import {renderResumePrompt} from "../render.js";
 
 /**
- * Inject a Baton packet as a native Claude Code session file so it appears
+ * Inject a Memento packet as a native Claude Code session file so it appears
  * in the Recent sessions list when the operator opens Claude Code in this
  * workspace.
  *
@@ -35,7 +35,7 @@ export function injectClaudeCode(
     const promptId = randomUUID();
     const cwd = resolve(workspaceDir);
     const resumePrompt = renderResumePrompt(packet);
-    const title = `Baton: continue "${packet.task.title}" (${packet.packet.id})`;
+    const title = `Memento: continue "${packet.task.title}" (${packet.packet.id})`;
 
     const lines = [
         JSON.stringify({

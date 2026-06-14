@@ -7,7 +7,7 @@ import {extractTarget} from "./claude-code.js";
 
 /**
  * Codex CLI adapter: normalizes a rollout JSONL
- * (~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<uuid>.jsonl) into a Baton ledger.
+ * (~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<uuid>.jsonl) into a Memento ledger.
  *
  * Field names validated against REAL local rollouts (cli 0.104.x, 2026):
  *   line            = {timestamp, type, payload}

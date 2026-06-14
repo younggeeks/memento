@@ -67,7 +67,7 @@ export const LastRun = z.object({
 });
 
 export const PacketSchema = z.object({
-    baton: z.literal("1.0"),
+    memento: z.literal("1.0"),
     packet: z.object({
         id: z.string(),
         taskId: z.string(),

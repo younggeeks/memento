@@ -142,7 +142,7 @@ export function injectCodexSession(
             id: uuid,
             timestamp: nowIso,
             cwd: localCwd,
-            originator: "baton",
+            originator: "memento",
             cli_version: "0.140.0-alpha.2",
             source: "vscode",
             // Codex rebuilds model context from response_items and needs these
@@ -289,7 +289,7 @@ export function injectCodexSession(
             try {
                 const nowSec = Math.floor(now.getTime() / 1000);
                 const nowMs = now.getTime();
-                const title = `Baton Handoff: ${packet.task.title}`;
+                const title = `Memento Handoff: ${packet.task.title}`;
 
                 db.prepare(`
                     INSERT OR REPLACE INTO threads (
@@ -331,7 +331,7 @@ export function injectCodexSession(
     const indexPath = join(home, ".codex", "session_index.jsonl");
     const indexLine = JSON.stringify({
         id: uuid,
-        thread_name: `Baton Handoff: ${packet.task.title}`,
+        thread_name: `Memento Handoff: ${packet.task.title}`,
         updated_at: nowIso,
     }) + "\n";
     try {

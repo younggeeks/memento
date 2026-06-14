@@ -67,7 +67,7 @@ export function injectFromWorkspace(
     const packet = loadPacket(workspaceDir);
 
     if (!packet) {
-        throw new Error(`No packet found in ${workspaceDir}/.baton — run \`baton compile\` first.`);
+        throw new Error(`No packet found in ${workspaceDir}/.memento — run \`memento compile\` first.`);
     }
 
     return injectSession(packet, target, workspaceDir, home);
