@@ -1,5 +1,8 @@
 # baton
 
+[![npm](https://img.shields.io/npm/v/@samjurnio_/baton)](https://www.npmjs.com/package/@samjurnio_/baton)
+[![license](https://img.shields.io/npm/l/@samjurnio_/baton)](LICENSE)
+
 Hand off a coding task between agents without losing your place. When Claude Code
 (or Codex, Gemini, Pi) runs out of context mid-task, baton captures the live
 session — task, plan, decisions, recent tool results, and the exact git state
