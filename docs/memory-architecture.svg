@@ -1,0 +1,56 @@
+<svg viewBox="0 0 680 470" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif" role="img" aria-label="memento memory architecture">
+<title>memento memory architecture</title>
+<desc>Layered diagram: capture via six agent adapters into a Ledger; store six typed, scoped, sealed records (fact, preference, guideline, memory, message, and the highlighted state record); retrieve via recall (semantic), restore (materialize working tree), and verify (drift); consumed by any agent over CLI, MCP, or SDK.</desc>
+<defs>
+<marker id="ah" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#9ca3af"/></marker>
+</defs>
+
+<text x="40" y="30" font-size="16" font-weight="600" fill="#18181b">memento — execution memory for coding agents</text>
+
+<text x="40" y="58" font-size="12" font-weight="600" fill="#6b7280" letter-spacing="0.5">CAPTURE</text>
+<rect x="40" y="66" width="600" height="52" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="60" y="89" font-size="14" fill="#18181b">Agent sessions → Ledger</text>
+<text x="60" y="107" font-size="12" fill="#6b7280">6 adapters + PreCompact / SessionEnd hooks</text>
+
+<line x1="340" y1="118" x2="340" y2="146" stroke="#9ca3af" stroke-width="1.5" marker-end="url(#ah)"/>
+
+<text x="40" y="146" font-size="12" font-weight="600" fill="#6b7280" letter-spacing="0.5">STORE — typed · scoped · sealed · redacted</text>
+<g font-size="13" text-anchor="middle">
+<rect x="40" y="156" width="94" height="48" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="87" y="180" fill="#18181b">fact</text><text x="87" y="196" font-size="11" fill="#6b7280">semantic</text>
+<rect x="140" y="156" width="94" height="48" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="187" y="180" fill="#18181b">preference</text><text x="187" y="196" font-size="11" fill="#6b7280">semantic</text>
+<rect x="240" y="156" width="94" height="48" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="287" y="180" fill="#18181b">guideline</text><text x="287" y="196" font-size="11" fill="#6b7280">policy</text>
+<rect x="340" y="156" width="94" height="48" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="387" y="180" fill="#18181b">memory</text><text x="387" y="196" font-size="11" fill="#6b7280">episodic</text>
+<rect x="440" y="156" width="94" height="48" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="487" y="180" fill="#18181b">message</text><text x="487" y="196" font-size="11" fill="#6b7280">trace</text>
+<rect x="540" y="156" width="94" height="48" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<text x="587" y="180" fill="#1d4ed8" font-weight="600">state</text><text x="587" y="196" font-size="11" fill="#1d4ed8">WORKING</text>
+</g>
+
+<line x1="340" y1="204" x2="340" y2="232" stroke="#9ca3af" stroke-width="1.5" marker-end="url(#ah)"/>
+
+<text x="40" y="232" font-size="12" font-weight="600" fill="#6b7280" letter-spacing="0.5">RETRIEVE / API</text>
+<g text-anchor="middle">
+<rect x="40" y="242" width="190" height="56" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="135" y="268" font-size="14" font-family="ui-monospace,Menlo,monospace" fill="#18181b">recall()</text>
+<text x="135" y="287" font-size="12" fill="#6b7280">semantic retrieval (RAG)</text>
+<rect x="245" y="242" width="190" height="56" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<text x="340" y="268" font-size="14" font-family="ui-monospace,Menlo,monospace" fill="#1d4ed8">restore()</text>
+<text x="340" y="287" font-size="12" fill="#6b7280">materialize working tree</text>
+<rect x="450" y="242" width="190" height="56" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<text x="545" y="268" font-size="14" font-family="ui-monospace,Menlo,monospace" fill="#1d4ed8">verify()</text>
+<text x="545" y="287" font-size="12" fill="#6b7280">drift vs live tree</text>
+</g>
+
+<line x1="340" y1="298" x2="340" y2="326" stroke="#9ca3af" stroke-width="1.5" marker-end="url(#ah)"/>
+
+<rect x="40" y="336" width="600" height="50" rx="8" fill="#ffffff" stroke="#d4d4d8"/>
+<text x="340" y="360" font-size="14" text-anchor="middle" fill="#18181b">Any agent resumes the work</text>
+<text x="340" y="378" font-size="12" text-anchor="middle" fill="#6b7280">CLI · MCP · SDK</text>
+
+<rect x="40" y="408" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+<text x="62" y="419" font-size="12" fill="#6b7280">memento's advantage — memory you can run + verify, not just read</text>
+</svg>
