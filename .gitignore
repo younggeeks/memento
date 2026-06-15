@@ -6,3 +6,5 @@ dist/
 live-bench-report.json
 .claude/
 .npmrc
+__pycache__/
+*.pyc
