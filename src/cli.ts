@@ -88,6 +88,13 @@ Usage:
       constraint honored, completed work not redone). --baseline adds a
       cold-start arm — the delta is what the packet buys.
       Default executor: claude -p --permission-mode acceptEdits
+
+  memento bench-resume [--exec "<cmd>"] [--arms memento,notes,cold] [--json <path>]
+      Resumption-Fidelity Bench: a real agent continues half-finished tasks
+      across three arms — memento (full state + working-tree restore), notes
+      (plain handoff prose), cold (nothing). Scores next-step done, constraint
+      honored, no-redo, and uncommitted-work carried over. The memento-vs-notes
+      delta is the headline: executable state beats notes.
 `;
 
 function flag(args: string[], name: string): string | undefined {
@@ -231,6 +238,32 @@ async function main(): Promise<void> {
                 const {writeFileSync} = await import("node:fs");
                 writeFileSync(liveOut, `${JSON.stringify(report, null, 2)}\n`);
                 console.log(`report: ${liveOut}`);
+            }
+            return;
+        }
+
+        case "bench-resume": {
+            const {runResumeBench, formatResumeBenchReport, ALL_ARMS} = await import("./bench-resume.js");
+            const {shellExecutor} = await import("./bench-live.js");
+            const command = flag(args, "--exec") ?? "claude -p --permission-mode acceptEdits";
+            const armsFlag = flag(args, "--arms");
+            const arms = armsFlag
+                ? armsFlag.split(",").map((a) => a.trim()).filter((a) => (ALL_ARMS as readonly string[]).includes(a))
+                : undefined;
+
+            const report = await runResumeBench({
+                executor: shellExecutor(command),
+                executorLabel: command,
+                ...(arms && arms.length ? {arms: arms as Array<"memento" | "notes" | "cold">} : {}),
+            });
+
+            console.log(formatResumeBenchReport(report));
+
+            const out = flag(args, "--json");
+            if (out) {
+                const {writeFileSync} = await import("node:fs");
+                writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+                console.log(`report: ${out}`);
             }
             return;
         }

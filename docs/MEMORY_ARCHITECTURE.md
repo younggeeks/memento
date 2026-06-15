@@ -141,11 +141,14 @@ code-native capture:
 ## 8. Credibility wedge: a resumption-fidelity benchmark
 
 This category lives on benchmarks (LongMem, BEAM, LoCoMo) — all recall benchmarks.
-None measure *work resumption*. memento's `bench-live` becomes the seed of a new
-one: **did the receiving agent continue correctly — next step done, constraint
-honored, completed work not redone, right files present — given a `state`
-record?** A differentiated eval no incumbent runs, and a portfolio/credibility
-artifact in its own right.
+None measure *work resumption*. **`memento bench-resume`** (src/bench-resume.ts)
+is that eval: a receiving agent continues half-finished tasks across three arms —
+**memento** (full state + working-tree restore), **notes** (plain handoff prose),
+**cold** (nothing) — scored mechanically on next-step-done, constraint-honored,
+no-redo, and uncommitted-work-carried-over. The memento-vs-notes delta is the
+product thesis. (Even a no-op agent scores higher under memento, purely because
+`restore` materializes the in-progress files the other arms never see.) A
+differentiated eval no incumbent runs, and a portfolio artifact in its own right.
 
 ## 9. Phasing
 
@@ -154,7 +157,7 @@ artifact in its own right.
    types; enforce scope as a hard predicate.
 3. **`recall`** — semantic retrieval over fact/memory/message (local first).
 4. **SDK** — TS wrapper over CLI/MCP; the productized surface.
-5. **Resumption-fidelity benchmark** — promote `bench-live`.
+5. **Resumption-fidelity benchmark** — ✅ shipped: `memento bench-resume`.
 6. **Cloud** — Postgres + vector + object store; scoped multi-tenant API.
 
 ---
