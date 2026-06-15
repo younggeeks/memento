@@ -1,0 +1,6 @@
+name: memento
+version: 0.1.0
+description: "Working-memory provider — captures the task, plan, and a snapshot of the uncommitted working tree before context loss, and restores/verifies it across sessions and agents. The only Hermes memory provider that materializes a working tree, not just facts."
+hooks:
+  - on_pre_compress
+  - on_session_end
