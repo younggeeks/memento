@@ -1,7 +1,7 @@
 import {describe, it} from "node:test";
 import assert from "node:assert/strict";
 import type {Packet} from "./packet.js";
-import {recordsFromPacket, requireScope, scopeFromPacket, selectRecords} from "./records.js";
+import {recallRecords, recordsFromPacket, requireScope, scopeFromPacket, selectRecords} from "./records.js";
 
 function fixturePacket(): Packet {
     return {
@@ -96,5 +96,32 @@ describe("typed memory records", () => {
 
         // selecting without a complete scope is a query error.
         assert.throws(() => selectRecords(records, {tenant: "local"}), /incomplete scope/);
+    });
+
+    it("recalls records ranked by query relevance", () => {
+        const records = recordsFromPacket(fixturePacket());
+        const scope = scopeFromPacket(fixturePacket());
+
+        // "express" appears in the decision (memory) and the read_file outcome (message).
+        const hits = recallRecords(records, "express", scope);
+        assert.ok(hits.length >= 2);
+        assert.ok(hits.every((h) => h.score > 0));
+        assert.ok(hits.some((h) => h.record.type === "memory"));
+        assert.ok(hits.some((h) => h.record.type === "message"));
+        // an unrelated token matches nothing.
+        assert.equal(recallRecords(records, "kubernetes", scope).length, 0);
+    });
+
+    it("with no query, surfaces working memory first", () => {
+        const records = recordsFromPacket(fixturePacket());
+        const scope = scopeFromPacket(fixturePacket());
+        const hits = recallRecords(records, "", scope, {limit: 3});
+        assert.equal(hits[0]?.record.type, "state");
+    });
+
+    it("recall honors the scope predicate", () => {
+        const records = recordsFromPacket(fixturePacket());
+        const scope = scopeFromPacket(fixturePacket());
+        assert.equal(recallRecords(records, "express", {...scope, branch: "other"}).length, 0);
     });
 });

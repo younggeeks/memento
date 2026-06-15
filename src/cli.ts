@@ -9,7 +9,7 @@ import {runMcpServer} from "./mcp.js";
 import {packetJsonSchema, verifySeal, type Packet} from "./packet.js";
 import {renderResumePrompt, renderStatus} from "./render.js";
 import {INJECT_TARGETS, injectPacket, isInjectTarget} from "./inject/dispatch.js";
-import {RECORD_TYPES, recordsFromPacket} from "./records.js";
+import {RECORD_TYPES, recallRecords, recordText, recordsFromPacket, scopeFromPacket} from "./records.js";
 
 const HELP = `memento — cross-agent session continuity
 
@@ -55,6 +55,10 @@ Usage:
   memento records [--type fact|preference|guideline|memory|message|state] [--json]
       Project the current packet into typed memory records (the memory model:
       docs/MEMORY_ARCHITECTURE.md). 'state' is the working-memory record.
+
+  memento recall [query...] [--type <t>] [--limit N] [--json]
+      Scope-bound, query-ranked recall over the records (offline lexical rank).
+      No query → most relevant by type (working memory first). Powers prefetch.
 
   memento schema
       Print the Packet v1 JSON Schema.
@@ -405,6 +409,42 @@ async function main(): Promise<void> {
             }
 
             console.log("\nThe prior agent's working tree (uncommitted + untracked included) is now in place.");
+            return;
+        }
+
+        case "recall": {
+            const packet = readPacket(workspace);
+            const typeFilter = flag(args, "--type");
+
+            if (typeFilter && !(RECORD_TYPES as readonly string[]).includes(typeFilter)) {
+                console.error(`Unknown --type "${typeFilter}". One of: ${RECORD_TYPES.join(", ")}`);
+                process.exit(1);
+            }
+
+            const limitRaw = flag(args, "--limit");
+            const limit = limitRaw ? Number.parseInt(limitRaw, 10) : undefined;
+            // Everything that isn't a flag or a flag value is the query.
+            const flagValues = new Set([typeFilter, limitRaw, workspace].filter(Boolean) as string[]);
+            const query = args
+                .filter((a) => !a.startsWith("--") && !flagValues.has(a))
+                .join(" ");
+
+            const records = recordsFromPacket(packet);
+            const hits = recallRecords(records, query, scopeFromPacket(packet), {
+                ...(typeFilter ? {types: [typeFilter as (typeof RECORD_TYPES)[number]]} : {}),
+                ...(limit && Number.isFinite(limit) ? {limit} : {}),
+            });
+
+            if (args.includes("--json")) {
+                console.log(JSON.stringify(hits, null, 2));
+                return;
+            }
+
+            console.log(`${hits.length} record(s)${query ? ` for "${query}"` : " (no query — by relevance)"}`);
+            for (const {record, score} of hits) {
+                const body = recordText(record);
+                console.log(`  [${record.type}${score ? ` ·${score}` : ""}] ${body.length > 100 ? `${body.slice(0, 100)}…` : body}`);
+            }
             return;
         }
 

@@ -147,6 +147,72 @@ export interface SelectOptions {
     agent?: string;
 }
 
+/** The searchable text of a record, regardless of type. */
+export function recordText(record: MemoryRecord): string {
+    switch (record.type) {
+        case "state":
+            return [record.task, ...record.plan.map((p) => p.desc), ...record.inflight.map((i) => `${i.tool} ${i.target ?? ""}`)].join(" ");
+        case "message":
+            return `${record.tool} ${record.target ?? ""} ${record.outcome}`;
+        default:
+            return record.text;
+    }
+}
+
+// Working memory is the most useful default; facts the least urgent mid-task.
+const TYPE_PRIORITY: Record<RecordType, number> = {
+    state: 6, memory: 5, guideline: 4, message: 3, preference: 2, fact: 1,
+};
+
+function tokenize(text: string): string[] {
+    return text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+}
+
+export interface RecalledRecord {
+    record: MemoryRecord;
+    score: number;
+}
+
+export interface RecallOptions extends SelectOptions {
+    limit?: number;
+}
+
+/**
+ * Scope-bound, query-ranked recall over records — the retrieval primitive
+ * behind a Hermes-style prefetch. Offline and deterministic: ranking is lexical
+ * token overlap (no embeddings, no network), tie-broken by type priority. An
+ * empty query returns the most useful records by type (working memory first),
+ * which is what a prefetch with no signal should surface.
+ */
+export function recallRecords(
+    records: MemoryRecord[],
+    query: string,
+    scope: Partial<MemoryScope> | undefined,
+    opts: RecallOptions = {},
+): RecalledRecord[] {
+    const scoped = selectRecords(records, scope, {...(opts.types ? {types: opts.types} : {}), ...(opts.agent ? {agent: opts.agent} : {})});
+    const limit = opts.limit ?? 6;
+    const queryTokens = new Set(tokenize(query));
+
+    if (queryTokens.size === 0) {
+        return [...scoped]
+            .sort((a, b) => TYPE_PRIORITY[b.type] - TYPE_PRIORITY[a.type])
+            .slice(0, limit)
+            .map((record) => ({record, score: 0}));
+    }
+
+    return scoped
+        .map((record) => {
+            const textTokens = new Set(tokenize(recordText(record)));
+            let overlap = 0;
+            for (const t of queryTokens) if (textTokens.has(t)) overlap++;
+            return {record, score: overlap};
+        })
+        .filter((s) => s.score > 0)
+        .sort((a, b) => b.score - a.score || TYPE_PRIORITY[b.record.type] - TYPE_PRIORITY[a.record.type])
+        .slice(0, limit);
+}
+
 /**
  * Retrieve records under a scope. The scope is a HARD predicate (tenant + user +
  * repo + exact branch); `agent` is an optional provenance filter, never required

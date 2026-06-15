@@ -184,11 +184,15 @@ class MementoProvider(MemoryProvider):
         )
 
     def prefetch(self, query: str, *, session_id: str = "") -> str:
-        # Inject the current continuation context if a packet exists. (Until
-        # recall() lands, this is the whole resume prompt rather than a ranked
-        # subset.)
-        code, out, _ = self._run("resume")
-        return out[:2000] if code == 0 and out.strip() else ""
+        # Ranked recall over the captured records (working memory first when the
+        # query is empty). Falls back to nothing if no packet exists yet.
+        args = ["recall", "--limit", "6"]
+        if query:
+            args.append(query)
+        code, out, _ = self._run(*args)
+        if code != 0 or not out.strip():
+            return ""
+        return "# memento — recalled working memory\n" + out.strip()[:2000]
 
     # -- capture hooks -------------------------------------------------------
 
