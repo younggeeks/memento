@@ -9,6 +9,7 @@ import {runMcpServer} from "./mcp.js";
 import {packetJsonSchema, verifySeal, type Packet} from "./packet.js";
 import {renderResumePrompt, renderStatus} from "./render.js";
 import {INJECT_TARGETS, injectPacket, isInjectTarget} from "./inject/dispatch.js";
+import {RECORD_TYPES, recordsFromPacket} from "./records.js";
 
 const HELP = `memento — cross-agent session continuity
 
@@ -50,6 +51,10 @@ Usage:
 
   memento status [--workspace <dir>]
       One-line packet summary.
+
+  memento records [--type fact|preference|guideline|memory|message|state] [--json]
+      Project the current packet into typed memory records (the memory model:
+      docs/MEMORY_ARCHITECTURE.md). 'state' is the working-memory record.
 
   memento schema
       Print the Packet v1 JSON Schema.
@@ -373,6 +378,37 @@ async function main(): Promise<void> {
         case "status": {
             const packet = readPacket(workspace);
             console.log(renderStatus(packet, verifySeal(packet)));
+            return;
+        }
+
+        case "records": {
+            const packet = readPacket(workspace);
+            const typeFilter = flag(args, "--type");
+
+            if (typeFilter && !(RECORD_TYPES as readonly string[]).includes(typeFilter)) {
+                console.error(`Unknown --type "${typeFilter}". One of: ${RECORD_TYPES.join(", ")}`);
+                process.exit(1);
+            }
+
+            const all = recordsFromPacket(packet);
+            const records = typeFilter ? all.filter((r) => r.type === typeFilter) : all;
+
+            if (args.includes("--json")) {
+                console.log(JSON.stringify(records, null, 2));
+                return;
+            }
+
+            const scope = records[0]?.scope;
+            console.log(`${records.length} record(s)${scope ? ` · repo ${scope.repo} · branch ${scope.branch ?? "(detached)"}` : ""}`);
+
+            for (const r of records) {
+                const body = r.type === "state"
+                    ? `task: ${r.task}`
+                    : r.type === "message"
+                        ? `${r.tool}${r.target ? ` ${r.target}` : ""} → ${r.outcome}`
+                        : r.text;
+                console.log(`  [${r.type}] ${body.length > 100 ? `${body.slice(0, 100)}…` : body}`);
+            }
             return;
         }
 
